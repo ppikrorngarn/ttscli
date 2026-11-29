@@ -56,12 +56,22 @@ func TestRunEndToEndFlowWithRealParseArgs(t *testing.T) {
 }
 
 type fakeTTSClient struct {
-	listVoicesFn func(ctx context.Context, langCode string) ([]tts.Voice, error)
-	synthesizeFn func(ctx context.Context, req tts.SynthRequest) ([]byte, error)
+	checkCredentialsFn func(ctx context.Context) error
+	listVoicesFn       func(ctx context.Context, langCode string) ([]tts.Voice, error)
+	synthesizeFn       func(ctx context.Context, req tts.SynthRequest) ([]byte, error)
 }
 
 func (f *fakeTTSClient) Name() string {
 	return "gcp"
+}
+
+// CheckCredentials defaults to success so tests that only exercise synthesis
+// or voice listing do not need to stub it.
+func (f *fakeTTSClient) CheckCredentials(ctx context.Context) error {
+	if f.checkCredentialsFn != nil {
+		return f.checkCredentialsFn(ctx)
+	}
+	return nil
 }
 
 func (f *fakeTTSClient) ListVoices(ctx context.Context, langCode string) ([]tts.Voice, error) {

@@ -288,6 +288,14 @@ func (c *AlibabaClient) ListVoices(_ context.Context, langCode string) ([]Voice,
 	return voices, nil
 }
 
+// CheckCredentials verifies the AccessKey pair by obtaining a token from the
+// NLS meta endpoint. ListVoices cannot serve this purpose: it is a static
+// table that never contacts the service.
+func (c *AlibabaClient) CheckCredentials(ctx context.Context) error {
+	_, err := c.getToken(ctx)
+	return err
+}
+
 // getToken returns the cached token, fetching a new one the first time or
 // once the cached one is about to expire.
 func (c *AlibabaClient) getToken(ctx context.Context) (string, error) {

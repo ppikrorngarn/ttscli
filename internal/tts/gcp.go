@@ -173,6 +173,12 @@ func mapGCPVoice(v gcpVoice) Voice {
 	}
 }
 
+// CheckCredentials verifies the API key with a real voices request.
+func (c *GCPClient) CheckCredentials(ctx context.Context) error {
+	_, err := c.ListVoices(ctx, "")
+	return err
+}
+
 func (c *GCPClient) buildRequestURL(path string, extraParams url.Values) (string, error) {
 	return joinURL(c.baseURL, path, extraParams.Encode())
 }

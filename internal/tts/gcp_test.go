@@ -254,6 +254,42 @@ func TestTTSClientListVoicesInvalidJSON(t *testing.T) {
 	}
 }
 
+func TestTTSClientCheckCredentialsSuccess(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != apiPathVoices {
+			t.Fatalf("unexpected path: %s", r.URL.Path)
+		}
+		assertAPIKeyHeader(t, r)
+		// An empty voice list still proves the key was accepted.
+		fmt.Fprint(w, `{"voices":[]}`)
+	}))
+	defer srv.Close()
+
+	c := NewGCPClient("k", srv.Client())
+	c.baseURL = srv.URL
+
+	if err := c.CheckCredentials(context.Background()); err != nil {
+		t.Fatalf("CheckCredentials returned error: %v", err)
+	}
+}
+
+func TestTTSClientCheckCredentialsErrorStatus(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assertAPIKeyHeader(t, r)
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+
+	c := NewGCPClient("k", srv.Client())
+	c.baseURL = srv.URL
+
+	err := c.CheckCredentials(context.Background())
+	want := "tts request failed with status 401"
+	if err == nil || err.Error() != want {
+		t.Fatalf("expected %q, got: %v", want, err)
+	}
+}
+
 func TestTTSClientBuildRequestURLInvalidBaseURL(t *testing.T) {
 	c := NewGCPClient("k", nil)
 	c.baseURL = "://invalid-base-url"

@@ -7,6 +7,10 @@ type Provider interface {
 	Name() string
 	Synthesize(ctx context.Context, req SynthRequest) ([]byte, error)
 	ListVoices(ctx context.Context, langCode string) ([]Voice, error)
+	// CheckCredentials verifies the stored credentials with a real
+	// authenticated API call. ListVoices is not a substitute: it may be a
+	// static table (alibaba) that succeeds for any credentials.
+	CheckCredentials(ctx context.Context) error
 }
 
 // AudioEncodingMP3 is the only output encoding ttscli requests from providers.

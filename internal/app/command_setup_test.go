@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"strings"
 	"testing"
@@ -111,6 +112,42 @@ func TestRunSetupCommandVoiceNotAvailable(t *testing.T) {
 	err := runSetupCommand(&bytes.Buffer{}, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "not available") {
 		t.Fatalf("expected voice not available error, got: %v", err)
+	}
+}
+
+func TestRunSetupCommandInvalidCredentials(t *testing.T) {
+	reset := stubAppDeps()
+	defer reset()
+
+	loadConfig = func() (config.Config, error) {
+		return config.Config{Profiles: map[string]config.Profile{}}, nil
+	}
+	listCalled := false
+	saved := false
+	saveConfig = func(config.Config) error { saved = true; return nil }
+	newProvider = func(profile config.Profile) (tts.Provider, error) {
+		return &fakeTTSClient{
+			checkCredentialsFn: func(ctx context.Context) error {
+				return errors.New("invalid API key")
+			},
+			listVoicesFn: func(ctx context.Context, lang string) ([]tts.Voice, error) {
+				listCalled = true
+				return []tts.Voice{{Name: "en-US-Neural2-F"}}, nil
+			},
+		}, nil
+	}
+	readPassword = func() ([]byte, error) { return []byte("bad-key"), nil }
+	setupInput = strings.NewReader("\n\nn\n")
+
+	err := runSetupCommand(&bytes.Buffer{}, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "validate provider") || !strings.Contains(err.Error(), "invalid API key") {
+		t.Fatalf("expected credential validation error, got: %v", err)
+	}
+	if listCalled {
+		t.Error("expected ListVoices to be skipped when credentials fail")
+	}
+	if saved {
+		t.Error("expected config not to be saved when credentials fail")
 	}
 }
 

@@ -557,6 +557,39 @@ func TestAWSListVoicesInvalidJSON(t *testing.T) {
 	}
 }
 
+func TestAWSCheckCredentialsSuccess(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != awsPathVoices {
+			t.Fatalf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+		if r.Header.Get("Authorization") == "" {
+			t.Fatal("missing Authorization header")
+		}
+		// An empty voice list still proves the key pair was accepted.
+		fmt.Fprint(w, `{"Voices":[]}`)
+	}))
+	defer srv.Close()
+
+	c := newTestAWSClient(t, srv)
+	if err := c.CheckCredentials(context.Background()); err != nil {
+		t.Fatalf("CheckCredentials returned error: %v", err)
+	}
+}
+
+func TestAWSCheckCredentialsErrorStatus(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeAWSError(w, http.StatusForbidden, "AccessDeniedException", "User is not authorized")
+	}))
+	defer srv.Close()
+
+	c := newTestAWSClient(t, srv)
+	err := c.CheckCredentials(context.Background())
+	want := "tts request failed with status 403: User is not authorized (AccessDeniedException)"
+	if err == nil || err.Error() != want {
+		t.Fatalf("expected %q, got: %v", want, err)
+	}
+}
+
 func TestAWSDefaultVoice(t *testing.T) {
 	cases := map[string]string{
 		"en-US": "Joanna",

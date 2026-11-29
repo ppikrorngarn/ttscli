@@ -247,7 +247,7 @@ func TestRunProfileGetSecondProviderMasksOnlySecrets(t *testing.T) {
 	}
 }
 
-func TestRunDoctorCommandUsesProviderDefaultLang(t *testing.T) {
+func TestRunDoctorCommandChecksCredentialsThroughProvider(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 	stubFakeProvider()
@@ -261,18 +261,26 @@ func TestRunDoctorCommandUsesProviderDefaultLang(t *testing.T) {
 			},
 		}, nil
 	}
-	var askedLang string
+	currentGOOS = func() string { return "darwin" }
+	lookPathCmd = func(f string) (string, error) { return "/usr/bin/" + f, nil }
+	checkCalled := false
 	newProvider = func(profile config.Profile) (tts.Provider, error) {
 		return &fakeTTSClient{
-			listVoicesFn: func(_ context.Context, lang string) ([]tts.Voice, error) {
-				askedLang = lang
-				return []tts.Voice{{Name: "xx-XX-Fake-1"}}, nil
+			checkCredentialsFn: func(context.Context) error {
+				checkCalled = true
+				return nil
+			},
+			listVoicesFn: func(context.Context, string) ([]tts.Voice, error) {
+				t.Error("doctor must not use ListVoices for the connectivity check")
+				return nil, nil
 			},
 		}, nil
 	}
 
-	_ = runDoctorCommand(&bytes.Buffer{})
-	if askedLang != "xx-XX" {
-		t.Errorf("expected doctor to probe with provider default lang xx-XX, got %q", askedLang)
+	if err := runDoctorCommand(&bytes.Buffer{}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !checkCalled {
+		t.Error("expected doctor to call CheckCredentials on the provider")
 	}
 }

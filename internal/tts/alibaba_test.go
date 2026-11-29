@@ -505,6 +505,63 @@ func TestAlibabaListVoicesEmptyLanguageReturnsAll(t *testing.T) {
 	}
 }
 
+func TestAlibabaCheckCredentialsCallsCreateToken(t *testing.T) {
+	var tokenCalls int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/":
+			atomic.AddInt32(&tokenCalls, 1)
+			alibabaServeToken(t, w, r)
+		case alibabaTTSPath:
+			w.Header().Set("Content-Type", "audio/mpeg")
+			w.Write([]byte("mp3"))
+		default:
+			t.Fatalf("unexpected path %s", r.URL.Path)
+		}
+	}))
+	defer srv.Close()
+
+	c := newAlibabaTestClient(t, srv)
+	if err := c.CheckCredentials(context.Background()); err != nil {
+		t.Fatalf("CheckCredentials: %v", err)
+	}
+	if n := atomic.LoadInt32(&tokenCalls); n != 1 {
+		t.Fatalf("token fetched %d times, want exactly 1", n)
+	}
+
+	// The token obtained by the check is cached and reused by synthesis.
+	if _, err := c.Synthesize(context.Background(), SynthRequest{Text: "hi", LanguageCode: "zh-CN"}); err != nil {
+		t.Fatalf("Synthesize after CheckCredentials: %v", err)
+	}
+	if n := atomic.LoadInt32(&tokenCalls); n != 1 {
+		t.Fatalf("token fetched %d times, want the check's token to be reused", n)
+	}
+}
+
+func TestAlibabaCheckCredentialsErrorStatus(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		fmt.Fprint(w, `{"RequestId":"abc-123","Code":"InvalidAccessKeyId.NotFound","Message":"Specified access key is not found."}`)
+	}))
+	defer srv.Close()
+
+	c := newAlibabaTestClient(t, srv)
+	err := c.CheckCredentials(context.Background())
+	if err == nil {
+		t.Fatal("expected error for a rejected AccessKey")
+	}
+	for _, want := range []string{
+		"create token",
+		"tts request failed with status 404",
+		"InvalidAccessKeyId.NotFound: Specified access key is not found.",
+	} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not contain %q", err.Error(), want)
+		}
+	}
+}
+
 func TestAlibabaDefaultVoice(t *testing.T) {
 	if got := alibabaSpec.DefaultVoiceFor("zh-CN"); got != "xiaoyun" {
 		t.Fatalf("DefaultVoiceFor(zh-CN) = %q", got)

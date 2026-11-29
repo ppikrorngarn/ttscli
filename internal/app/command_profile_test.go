@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -95,6 +96,65 @@ func TestRunProfileCreateSuccess(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), "Profile created: gcp:work") {
 		t.Errorf("expected creation message, got: %q", stdout.String())
+	}
+}
+
+func TestRunProfileCreateInvalidCredentials(t *testing.T) {
+	reset := stubAppDeps()
+	defer reset()
+
+	loadConfig = func() (config.Config, error) {
+		return config.Config{Profiles: map[string]config.Profile{}}, nil
+	}
+	saved := false
+	saveConfig = func(config.Config) error { saved = true; return nil }
+	newProvider = func(profile config.Profile) (tts.Provider, error) {
+		return &fakeTTSClient{
+			checkCredentialsFn: func(ctx context.Context) error {
+				return errors.New("invalid API key")
+			},
+		}, nil
+	}
+
+	cfg := cli.Config{Provider: "gcp", ProfileName: "work", APIKey: "bad-key"}
+	err := runProfileCreate(cfg, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "validate provider") || !strings.Contains(err.Error(), "invalid API key") {
+		t.Fatalf("expected credential validation error, got: %v", err)
+	}
+	if saved {
+		t.Error("expected config not to be saved when credentials fail")
+	}
+}
+
+func TestRunProfileCreateValidatesWithoutListVoices(t *testing.T) {
+	reset := stubAppDeps()
+	defer reset()
+
+	loadConfig = func() (config.Config, error) {
+		return config.Config{Profiles: map[string]config.Profile{}}, nil
+	}
+	checkCalled := false
+	newProvider = func(profile config.Profile) (tts.Provider, error) {
+		return &fakeTTSClient{
+			checkCredentialsFn: func(ctx context.Context) error {
+				checkCalled = true
+				return nil
+			},
+			// A static or failing voice list (alibaba) must not decide
+			// whether the credentials are valid.
+			listVoicesFn: func(ctx context.Context, lang string) ([]tts.Voice, error) {
+				t.Error("profile create must not use ListVoices for credential validation")
+				return nil, errors.New("voices unavailable")
+			},
+		}, nil
+	}
+
+	cfg := cli.Config{Provider: "gcp", ProfileName: "work", APIKey: "test-key"}
+	if err := runProfileCreate(cfg, &bytes.Buffer{}); err != nil {
+		t.Fatalf("expected CheckCredentials alone to validate the profile, got: %v", err)
+	}
+	if !checkCalled {
+		t.Error("expected profile create to call CheckCredentials")
 	}
 }
 
