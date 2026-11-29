@@ -5,6 +5,7 @@ import (
 	"io"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/ppikrorngarn/ttscli/internal/cli"
 	"github.com/ppikrorngarn/ttscli/internal/config"
@@ -217,6 +218,9 @@ func createProfile(spec tts.Spec, name string, creds map[string]string, defaults
 // collectCreateCredentials merges --api-key and --credential flags and checks
 // that every field the provider declares is present. Undeclared keys are kept
 // so a profile can carry provider-specific extras, but declared ones win.
+// A declared field not given by flag falls back to TTSCLI_CRED_<KEY> in the
+// environment, so secrets need not appear in shell history or the process
+// list. Flags win over the environment.
 func collectCreateCredentials(cfg cli.Config, spec tts.Spec) (map[string]string, error) {
 	creds := make(map[string]string, len(cfg.Credentials)+1)
 	for key, value := range cfg.Credentials {
@@ -230,10 +234,28 @@ func collectCreateCredentials(cfg cli.Config, spec tts.Spec) (map[string]string,
 	}
 	for _, field := range spec.Credentials {
 		if strings.TrimSpace(creds[field.Key]) == "" {
+			if env := strings.TrimSpace(lookupEnv(credentialEnvVar(field.Key))); env != "" {
+				creds[field.Key] = env
+				continue
+			}
 			return nil, missingCredentialError(field, false)
 		}
 	}
 	return creds, nil
+}
+
+// credentialEnvVar maps a credential key to its environment variable name:
+// "apiKey" -> "TTSCLI_CRED_API_KEY", "secretAccessKey" -> "TTSCLI_CRED_SECRET_ACCESS_KEY".
+func credentialEnvVar(key string) string {
+	var b strings.Builder
+	b.WriteString("TTSCLI_CRED_")
+	for i, r := range key {
+		if i > 0 && unicode.IsUpper(r) {
+			b.WriteByte('_')
+		}
+		b.WriteRune(unicode.ToUpper(r))
+	}
+	return b.String()
 }
 
 func runProfileDelete(cfg cli.Config, stdout io.Writer) error {
