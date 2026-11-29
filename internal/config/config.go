@@ -13,8 +13,8 @@ import (
 const (
 	appDirName           = "ttscli"
 	configName           = "config.json"
+	tempConfigPattern    = "config-*.tmp"
 	dirPermission        = 0o700
-	filePermission       = 0o600
 	CurrentSchemaVersion = 1
 )
 
@@ -45,11 +45,11 @@ var (
 		}
 		return false, err
 	}
-	readFile   = os.ReadFile
-	writeFile  = os.WriteFile
-	mkdirAll   = os.MkdirAll
-	removeFile = os.Remove
-	renameFile = os.Rename
+	readFile       = os.ReadFile
+	createTempFile = os.CreateTemp
+	mkdirAll       = os.MkdirAll
+	removeFile     = os.Remove
+	renameFile     = os.Rename
 )
 
 func Path() (string, error) {
@@ -139,9 +139,19 @@ func SaveConfig(cfg Config) error {
 	}
 	raw = append(raw, '\n')
 
-	tmpPath := path + ".tmp"
-	if err := writeFile(tmpPath, raw, filePermission); err != nil {
+	tmpFile, err := createTempFile(filepath.Dir(path), tempConfigPattern)
+	if err != nil {
+		return fmt.Errorf("create temp config file (%s): %w", filepath.Dir(path), err)
+	}
+	tmpPath := tmpFile.Name()
+	if _, err := tmpFile.Write(raw); err != nil {
+		_ = tmpFile.Close()
+		_ = removeFile(tmpPath)
 		return fmt.Errorf("write config file (%s): %w", tmpPath, err)
+	}
+	if err := tmpFile.Close(); err != nil {
+		_ = removeFile(tmpPath)
+		return fmt.Errorf("close config file (%s): %w", tmpPath, err)
 	}
 	if err := renameFile(tmpPath, path); err != nil {
 		_ = removeFile(tmpPath)

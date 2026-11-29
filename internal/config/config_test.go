@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -14,7 +15,7 @@ func stubConfigDeps() func() {
 	oldExecutablePath := executablePath
 	oldFileExists := fileExists
 	oldReadFile := readFile
-	oldWriteFile := writeFile
+	oldCreateTempFile := createTempFile
 	oldMkdirAll := mkdirAll
 	oldRemoveFile := removeFile
 	oldRenameFile := renameFile
@@ -31,8 +32,8 @@ func stubConfigDeps() func() {
 	readFile = func(path string) ([]byte, error) {
 		return nil, os.ErrNotExist
 	}
-	writeFile = func(path string, data []byte, perm os.FileMode) error {
-		return nil
+	createTempFile = func(dir, pattern string) (*os.File, error) {
+		return os.OpenFile(os.DevNull, os.O_WRONLY, 0)
 	}
 	mkdirAll = func(path string, perm os.FileMode) error {
 		return nil
@@ -49,7 +50,7 @@ func stubConfigDeps() func() {
 		executablePath = oldExecutablePath
 		fileExists = oldFileExists
 		readFile = oldReadFile
-		writeFile = oldWriteFile
+		createTempFile = oldCreateTempFile
 		mkdirAll = oldMkdirAll
 		removeFile = oldRemoveFile
 		renameFile = oldRenameFile
@@ -414,16 +415,18 @@ func TestSaveConfigSuccess(t *testing.T) {
 	reset := stubConfigDeps()
 	defer reset()
 
-	var writtenPath string
-	var writtenData []byte
-	var writtenPerm os.FileMode
+	var tmpDir, tmpPattern, tmpName string
 	var dirPerm os.FileMode
 	var renameSrc, renameDst string
-	writeFile = func(path string, data []byte, perm os.FileMode) error {
-		writtenPath = path
-		writtenData = data
-		writtenPerm = perm
-		return nil
+	createTempFile = func(dir, pattern string) (*os.File, error) {
+		tmpDir = dir
+		tmpPattern = pattern
+		f, err := os.CreateTemp(t.TempDir(), pattern)
+		if err != nil {
+			return nil, err
+		}
+		tmpName = f.Name()
+		return f, nil
 	}
 	mkdirAll = func(_ string, perm os.FileMode) error {
 		dirPerm = perm
@@ -445,17 +448,33 @@ func TestSaveConfigSuccess(t *testing.T) {
 	if err := SaveConfig(cfg); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if !strings.HasSuffix(writtenPath, ".tmp") {
-		t.Errorf("expected writeFile to target a .tmp path, got %q", writtenPath)
+	if tmpDir != filepath.FromSlash("/tmp/usercfg/ttscli") {
+		t.Errorf("expected temp file in config dir, got %q", tmpDir)
 	}
-	if renameSrc != writtenPath {
-		t.Errorf("expected rename from tmp path %q, got src %q", writtenPath, renameSrc)
+	if tmpPattern != tempConfigPattern {
+		t.Errorf("expected temp pattern %q, got %q", tempConfigPattern, tmpPattern)
 	}
-	if renameDst == "" || strings.HasSuffix(renameDst, ".tmp") {
-		t.Errorf("expected rename target to be final config path, got %q", renameDst)
+	if !strings.HasSuffix(tmpName, ".tmp") {
+		t.Errorf("expected temp file to have a .tmp suffix, got %q", tmpName)
 	}
-	if renameDst+".tmp" != renameSrc {
-		t.Errorf("expected tmp path to be final path + \".tmp\": src=%q dst=%q", renameSrc, renameDst)
+	if renameSrc != tmpName {
+		t.Errorf("expected rename from tmp path %q, got src %q", tmpName, renameSrc)
+	}
+	wantDst := filepath.FromSlash("/tmp/usercfg/ttscli/config.json")
+	if renameDst != wantDst {
+		t.Errorf("expected rename target %q, got %q", wantDst, renameDst)
+	}
+	info, err := os.Stat(tmpName)
+	if err != nil {
+		t.Fatalf("stat temp file: %v", err)
+	}
+	// Windows has no Unix permission bits; os.Stat reports 0o666 there.
+	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+		t.Errorf("expected config temp file perm 0o600, got %o", info.Mode().Perm())
+	}
+	writtenData, err := os.ReadFile(tmpName)
+	if err != nil {
+		t.Fatalf("read temp file: %v", err)
 	}
 	var parsed Config
 	if err := json.Unmarshal(writtenData, &parsed); err != nil {
@@ -467,11 +486,29 @@ func TestSaveConfigSuccess(t *testing.T) {
 	if parsed.SchemaVersion != CurrentSchemaVersion {
 		t.Errorf("expected schemaVersion %d in saved data, got %d", CurrentSchemaVersion, parsed.SchemaVersion)
 	}
-	if writtenPerm != 0o600 {
-		t.Errorf("expected config file perm 0o600, got %o", writtenPerm)
-	}
 	if dirPerm != 0o700 {
 		t.Errorf("expected config dir perm 0o700, got %o", dirPerm)
+	}
+}
+
+func TestSaveConfigCreateTempError(t *testing.T) {
+	reset := stubConfigDeps()
+	defer reset()
+
+	createTempFile = func(dir, pattern string) (*os.File, error) {
+		return nil, errors.New("create temp failed")
+	}
+
+	err := SaveConfig(Config{Profiles: map[string]Profile{}})
+	if err == nil {
+		t.Fatal("expected error when temp file creation fails")
+	}
+	if !strings.Contains(err.Error(), "create temp config file") {
+		t.Errorf("expected create temp error wrapping, got: %v", err)
+	}
+	expectedPath := filepath.FromSlash("/tmp/usercfg/ttscli")
+	if !strings.Contains(err.Error(), expectedPath) {
+		t.Errorf("expected error to include config dir path, got: %v", err)
 	}
 }
 
@@ -511,17 +548,28 @@ func TestSaveConfigWriteError(t *testing.T) {
 	reset := stubConfigDeps()
 	defer reset()
 
-	writeFile = func(path string, data []byte, perm os.FileMode) error {
-		return errors.New("write failed")
+	// A read-only file makes Write fail without touching the real filesystem.
+	createTempFile = func(dir, pattern string) (*os.File, error) {
+		return os.OpenFile(os.DevNull, os.O_RDONLY, 0)
+	}
+	var removed string
+	removeFile = func(path string) error {
+		removed = path
+		return nil
 	}
 
 	err := SaveConfig(Config{Profiles: map[string]Profile{}})
 	if err == nil {
 		t.Fatal("expected error when write fails")
 	}
-	expectedPath := filepath.FromSlash("/tmp/usercfg/ttscli/config.json.tmp")
-	if !strings.Contains(err.Error(), expectedPath) {
+	if !strings.Contains(err.Error(), "write config file") {
+		t.Errorf("expected write error wrapping, got: %v", err)
+	}
+	if !strings.Contains(err.Error(), os.DevNull) {
 		t.Errorf("expected error to include tmp file path, got: %v", err)
+	}
+	if removed != os.DevNull {
+		t.Errorf("expected failed tmp file %q to be removed, got %q", os.DevNull, removed)
 	}
 }
 
@@ -529,11 +577,15 @@ func TestSaveConfigRenameErrorCleansUpTmp(t *testing.T) {
 	reset := stubConfigDeps()
 	defer reset()
 
-	var writtenPath string
+	var tmpName string
 	var removed string
-	writeFile = func(path string, data []byte, perm os.FileMode) error {
-		writtenPath = path
-		return nil
+	createTempFile = func(dir, pattern string) (*os.File, error) {
+		f, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+		if err != nil {
+			return nil, err
+		}
+		tmpName = f.Name()
+		return f, nil
 	}
 	renameFile = func(oldpath, newpath string) error {
 		return errors.New("rename failed")
@@ -554,8 +606,106 @@ func TestSaveConfigRenameErrorCleansUpTmp(t *testing.T) {
 	if !strings.Contains(err.Error(), expectedPath) {
 		t.Errorf("expected error to include config path, got: %v", err)
 	}
-	if removed == "" || removed != writtenPath {
-		t.Errorf("expected tmp file %q to be removed, got %q", writtenPath, removed)
+	if removed == "" || removed != tmpName {
+		t.Errorf("expected tmp file %q to be removed, got %q", tmpName, removed)
+	}
+}
+
+func TestSaveConfigIgnoresPlantedTmpFile(t *testing.T) {
+	tests := []struct {
+		name  string
+		plant func(t *testing.T, plantedPath, victimPath string)
+	}{
+		{
+			name: "wide-permission leftover",
+			plant: func(t *testing.T, plantedPath, victimPath string) {
+				if err := os.WriteFile(plantedPath, []byte("leftover"), 0o644); err != nil {
+					t.Fatalf("plant leftover tmp file: %v", err)
+				}
+			},
+		},
+		{
+			name: "symlink to another file",
+			plant: func(t *testing.T, plantedPath, victimPath string) {
+				if err := os.Symlink(victimPath, plantedPath); err != nil {
+					t.Fatalf("plant tmp symlink: %v", err)
+				}
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			reset := stubConfigDeps()
+			defer reset()
+
+			dir := t.TempDir()
+			userConfigDir = func() (string, error) { return dir, nil }
+			mkdirAll = os.MkdirAll
+			removeFile = os.Remove
+			renameFile = os.Rename
+			createTempFile = os.CreateTemp
+
+			cfgDir := filepath.Join(dir, appDirName)
+			if err := os.MkdirAll(cfgDir, 0o700); err != nil {
+				t.Fatalf("create config dir: %v", err)
+			}
+			plantedPath := filepath.Join(cfgDir, configName+".tmp")
+			victimPath := filepath.Join(dir, "victim.txt")
+			if err := os.WriteFile(victimPath, []byte("victim data"), 0o600); err != nil {
+				t.Fatalf("write victim file: %v", err)
+			}
+			tt.plant(t, plantedPath, victimPath)
+
+			cfg := Config{
+				ActiveProvider: "gcp",
+				ActiveProfile:  "default",
+				Profiles: map[string]Profile{
+					"gcp:default": {Provider: "gcp", Name: "default"},
+				},
+			}
+			if err := SaveConfig(cfg); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			cfgPath := filepath.Join(cfgDir, configName)
+			info, err := os.Stat(cfgPath)
+			if err != nil {
+				t.Fatalf("stat saved config: %v", err)
+			}
+			// Windows has no Unix permission bits; os.Stat reports 0o666 there.
+			if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+				t.Errorf("expected saved config perm 0o600, got %o", info.Mode().Perm())
+			}
+			raw, err := os.ReadFile(cfgPath)
+			if err != nil {
+				t.Fatalf("read saved config: %v", err)
+			}
+			var parsed Config
+			if err := json.Unmarshal(raw, &parsed); err != nil {
+				t.Fatalf("saved config is not valid JSON: %v", err)
+			}
+			if parsed.ActiveProvider != "gcp" {
+				t.Errorf("unexpected active provider in saved config: %q", parsed.ActiveProvider)
+			}
+
+			victim, err := os.ReadFile(victimPath)
+			if err != nil {
+				t.Fatalf("read victim file: %v", err)
+			}
+			if string(victim) != "victim data" {
+				t.Errorf("expected symlink target to be untouched, got %q", victim)
+			}
+			if tt.name == "wide-permission leftover" {
+				leftover, err := os.ReadFile(plantedPath)
+				if err != nil {
+					t.Fatalf("read planted tmp file: %v", err)
+				}
+				if string(leftover) != "leftover" {
+					t.Errorf("expected planted tmp file to be untouched, got %q", leftover)
+				}
+			}
+		})
 	}
 }
 
