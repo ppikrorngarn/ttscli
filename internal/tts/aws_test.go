@@ -714,6 +714,31 @@ func TestAWSSpecCredentialsAreAllConsumed(t *testing.T) {
 	}
 }
 
+func TestValidateAWSRegion(t *testing.T) {
+	for _, region := range []string{"us-east-1", "eu-west-1", "ap-southeast-1", "us-gov-west-1", "cn-north-1", "me-central-1"} {
+		if err := validateAWSRegion(region); err != nil {
+			t.Fatalf("validateAWSRegion(%q) returned error: %v", region, err)
+		}
+	}
+	for _, region := range []string{"", "us-east-1 ", "US-EAST-1", "us_east_1", "us east 1", "us-east-1.evil.example", "us-east-1/voices", "us-east-1\n"} {
+		if err := validateAWSRegion(region); err == nil {
+			t.Fatalf("expected error for region %q", region)
+		}
+	}
+}
+
+func TestAWSSpecNewRejectsBadRegion(t *testing.T) {
+	for _, region := range []string{"", "   ", "us-east-1 ", "US-EAST-1", "us_east_1", "us-east-1.evil.example/", "us-east-1/x"} {
+		_, err := awsSpec.New(map[string]string{"accessKeyId": "k", "secretAccessKey": "s", "region": region}, nil)
+		if err == nil {
+			t.Fatalf("expected error for region %q", region)
+		}
+		if !strings.Contains(err.Error(), "aws region") {
+			t.Fatalf("error for region %q should mention the aws region, got: %v", region, err)
+		}
+	}
+}
+
 // Vector: aws-signing-test-suite/v4/get-vanilla (GET / on example.amazonaws.com,
 // 2015-08-30T12:36:00Z, region us-east-1, service "service").
 func TestSigV4GetVanillaVector(t *testing.T) {
