@@ -201,8 +201,8 @@ func TestRunDoctorCommandNoProfiles(t *testing.T) {
 
 	var stdout bytes.Buffer
 	err := runDoctorCommand(&stdout)
-	if err == nil {
-		t.Fatal("expected error when no profiles configured")
+	if !errors.Is(err, ErrChecksFailed) {
+		t.Fatalf("expected ErrChecksFailed when no profiles configured, got: %v", err)
 	}
 	out := stdout.String()
 	if !strings.Contains(out, "✗") {
@@ -232,8 +232,8 @@ func TestRunDoctorCommandAPIConnectivityFail(t *testing.T) {
 
 	var stdout bytes.Buffer
 	err := runDoctorCommand(&stdout)
-	if err == nil {
-		t.Fatal("expected error when API fails")
+	if !errors.Is(err, ErrChecksFailed) {
+		t.Fatalf("expected ErrChecksFailed when API fails, got: %v", err)
 	}
 	if !strings.Contains(stdout.String(), "✗") || !strings.Contains(stdout.String(), "API connectivity") {
 		t.Errorf("expected API connectivity failure, got: %q", stdout.String())
@@ -259,8 +259,8 @@ func TestRunDoctorCommandNoActiveProfile(t *testing.T) {
 
 	var stdout bytes.Buffer
 	err := runDoctorCommand(&stdout)
-	if err == nil {
-		t.Fatal("expected error when no active profile set")
+	if !errors.Is(err, ErrChecksFailed) {
+		t.Fatalf("expected ErrChecksFailed when no active profile set, got: %v", err)
 	}
 	if !strings.Contains(stdout.String(), "No active profile set") {
 		t.Errorf("expected no active profile message, got: %q", stdout.String())
@@ -279,8 +279,8 @@ func TestRunDoctorCommandGetProfileError(t *testing.T) {
 
 	var stdout bytes.Buffer
 	err := runDoctorCommand(&stdout)
-	if err == nil {
-		t.Fatal("expected error when getProfile fails")
+	if !errors.Is(err, ErrChecksFailed) {
+		t.Fatalf("expected ErrChecksFailed when getProfile fails, got: %v", err)
 	}
 	out := stdout.String()
 	if !strings.Contains(out, "profile lookup failed") {
@@ -303,8 +303,8 @@ func TestRunDoctorCommandNewProviderError(t *testing.T) {
 
 	var stdout bytes.Buffer
 	err := runDoctorCommand(&stdout)
-	if err == nil {
-		t.Fatal("expected error when newProvider fails")
+	if !errors.Is(err, ErrChecksFailed) {
+		t.Fatalf("expected ErrChecksFailed when newProvider fails, got: %v", err)
 	}
 	out := stdout.String()
 	if !strings.Contains(out, "Provider initialization") {

@@ -28,7 +28,7 @@ func Run(args []string, stdout, stderr io.Writer) error {
 	case cli.ModeSpeak, cli.ModeSave, cli.ModeVoices:
 		// Continue with synth/list flow below.
 	default:
-		return fmt.Errorf("unsupported mode: %s. Run 'ttscli --help' for available commands", cmd.Mode)
+		return &cli.UsageError{Err: fmt.Errorf("unsupported mode: %s", cmd.Mode)}
 	}
 
 	// Load profile-based config
@@ -89,7 +89,11 @@ func resolveProfileKey(cmd cli.Command, appCfg config.Config) (string, error) {
 
 	if profileFlag != "" {
 		key, _, _, err := config.ParseProfileKey(profileFlag)
-		return key, err
+		if err != nil {
+			// An invalid --profile value is a usage error, not a runtime failure.
+			return "", &cli.UsageError{Err: err}
+		}
+		return key, nil
 	}
 	key := appCfg.ActiveKey()
 	if key == "" {
@@ -104,7 +108,7 @@ func runVoicesWithProvider(provider tts.Provider, lang string, stdout io.Writer)
 
 	voices, err := provider.ListVoices(ctx, lang)
 	if err != nil {
-		return fmt.Errorf("failed to list voices: %w", err)
+		return fmt.Errorf("list voices: %w", err)
 	}
 	printVoices(stdout, lang, voices)
 	return nil
@@ -122,12 +126,12 @@ func runSynthWithProvider(opts cli.SpeechOpts, out string, play bool, provider t
 	}
 	audioBytes, err := provider.Synthesize(ctx, req)
 	if err != nil {
-		return fmt.Errorf("failed to synthesize speech: %w", err)
+		return fmt.Errorf("synthesize speech: %w", err)
 	}
 
 	if out != "" {
 		if err := writeFile(out, audioBytes, 0o644); err != nil {
-			return fmt.Errorf("failed to save audio file: %w", err)
+			return fmt.Errorf("save audio file: %w", err)
 		}
 		fmt.Fprintf(stdout, "✓ Saved audio to: %s\n", out)
 	}
@@ -135,7 +139,7 @@ func runSynthWithProvider(opts cli.SpeechOpts, out string, play bool, provider t
 	if play {
 		fmt.Fprintln(stdout, "Playing audio...")
 		if err := playAudio(ctx, audioBytes, stdout, stderr); err != nil {
-			return fmt.Errorf("failed to play audio: %w", err)
+			return fmt.Errorf("play audio: %w", err)
 		}
 		fmt.Fprintln(stdout, "Playback complete.")
 	}

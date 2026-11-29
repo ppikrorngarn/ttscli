@@ -81,6 +81,10 @@ func TestRunProfileFlagInvalidFormat(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "invalid profile key") {
 		t.Fatalf("expected invalid profile key error, got: %v", err)
 	}
+	var usageErr *cli.UsageError
+	if !errors.As(err, &usageErr) {
+		t.Fatalf("expected invalid --profile to be a usage error, got %T: %v", err, err)
+	}
 }
 
 func TestRunSynthesizeError(t *testing.T) {
@@ -102,11 +106,40 @@ func TestRunSynthesizeError(t *testing.T) {
 	}
 
 	err := Run([]string{"speak", "--text", "hello"}, &bytes.Buffer{}, &bytes.Buffer{})
-	if err == nil || !strings.Contains(err.Error(), "failed to synthesize speech") {
+	if err == nil || !strings.Contains(err.Error(), "synthesize speech: upstream rejected") {
 		t.Fatalf("expected synthesize error wrapped, got: %v", err)
 	}
-	if !strings.Contains(err.Error(), "upstream rejected") {
-		t.Errorf("expected underlying cause in error, got: %v", err)
+	var usageErr *cli.UsageError
+	if errors.As(err, &usageErr) {
+		t.Fatalf("runtime failure must not be a usage error, got: %v", err)
+	}
+}
+
+func TestRunListVoicesError(t *testing.T) {
+	reset := stubAppDeps()
+	defer reset()
+
+	parseArgs = func(args []string, stdout, stderr io.Writer) (cli.Command, error) {
+		return cli.Command{Mode: cli.ModeVoices, Voices: cli.VoicesOpts{Lang: "en-US"}}, nil
+	}
+	newProvider = func(profile config.Profile) (tts.Provider, error) {
+		return &fakeTTSClient{
+			listVoicesFn: func(ctx context.Context, lang string) ([]tts.Voice, error) {
+				return nil, errors.New("network timeout")
+			},
+			synthesizeFn: func(ctx context.Context, req tts.SynthRequest) ([]byte, error) {
+				return nil, nil
+			},
+		}, nil
+	}
+
+	err := Run([]string{"voices"}, &bytes.Buffer{}, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "list voices: network timeout") {
+		t.Fatalf("expected list voices error wrapped, got: %v", err)
+	}
+	var usageErr *cli.UsageError
+	if errors.As(err, &usageErr) {
+		t.Fatalf("runtime failure must not be a usage error, got: %v", err)
 	}
 }
 
@@ -122,7 +155,7 @@ func TestRunSaveWriteFileError(t *testing.T) {
 	}
 
 	err := Run([]string{"save", "--text", "hello", "--out", "out.mp3"}, &bytes.Buffer{}, &bytes.Buffer{})
-	if err == nil || !strings.Contains(err.Error(), "failed to save audio file") {
+	if err == nil || !strings.Contains(err.Error(), "save audio file: disk full") {
 		t.Fatalf("expected writeFile error wrapped, got: %v", err)
 	}
 	if !strings.Contains(err.Error(), "disk full") {
@@ -142,7 +175,7 @@ func TestRunPlayAudioError(t *testing.T) {
 	}
 
 	err := Run([]string{"speak", "--text", "hello"}, &bytes.Buffer{}, &bytes.Buffer{})
-	if err == nil || !strings.Contains(err.Error(), "failed to play audio") {
+	if err == nil || !strings.Contains(err.Error(), "play audio: no audio device") {
 		t.Fatalf("expected playAudio error wrapped, got: %v", err)
 	}
 	if !strings.Contains(err.Error(), "no audio device") {

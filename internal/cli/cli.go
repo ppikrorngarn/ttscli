@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -136,17 +137,42 @@ func (c credentialFlag) String() string {
 	return strings.Join(parts, ",")
 }
 
+// UsageError marks a failure caused by invalid command-line usage. The CLI
+// prints a help hint only for usage errors; runtime failures print just the
+// error message.
+type UsageError struct {
+	Err error
+}
+
+func (e *UsageError) Error() string { return e.Err.Error() }
+
+func (e *UsageError) Unwrap() error { return e.Err }
+
+// usageErrorf formats a UsageError, mirroring fmt.Errorf.
+func usageErrorf(format string, args ...any) error {
+	return &UsageError{Err: fmt.Errorf(format, args...)}
+}
+
+// wrapFlagError classifies a flag.FlagSet parse error as a usage error,
+// passing flag.ErrHelp (explicit --help) through untouched.
+func wrapFlagError(err error) error {
+	if errors.Is(err, flag.ErrHelp) {
+		return err
+	}
+	return &UsageError{Err: err}
+}
+
 func (c credentialFlag) Set(raw string) error {
 	key, value, found := strings.Cut(raw, "=")
 	key = strings.TrimSpace(key)
 	if !found || key == "" {
-		return fmt.Errorf("invalid credential %q. Expected key=value (e.g., region=eastus)", raw)
+		return usageErrorf("invalid credential %q. Expected key=value (e.g., region=eastus)", raw)
 	}
 	if *c.target == nil {
 		*c.target = make(map[string]string)
 	}
 	if _, dup := (*c.target)[key]; dup {
-		return fmt.Errorf("credential %q was given more than once", key)
+		return usageErrorf("credential %q was given more than once", key)
 	}
 	(*c.target)[key] = value
 	return nil
@@ -154,7 +180,7 @@ func (c credentialFlag) Set(raw string) error {
 
 func ParseArgs(args []string, stdout, stderr io.Writer) (Command, error) {
 	if len(args) == 0 {
-		return Command{}, fmt.Errorf("no command provided. Run 'ttscli --help' for usage")
+		return Command{}, usageErrorf("no command provided. Run 'ttscli --help' for usage")
 	}
 
 	switch args[0] {
@@ -176,7 +202,7 @@ func ParseArgs(args []string, stdout, stderr io.Writer) (Command, error) {
 	case ModeProfile:
 		return parseProfileCommand(args[1:], stdout, stderr)
 	default:
-		return Command{}, fmt.Errorf("unknown command %q. Run 'ttscli --help' for available commands", args[0])
+		return Command{}, usageErrorf("unknown command %q. Run 'ttscli --help' for available commands", args[0])
 	}
 }
 
@@ -184,7 +210,7 @@ func ParseArgs(args []string, stdout, stderr io.Writer) (Command, error) {
 func parseNoArgCommand(mode string, args []string) (Command, error) {
 	cmd := Command{Mode: mode}
 	if len(args) > 0 {
-		return cmd, fmt.Errorf("%s does not accept arguments: %s", mode, strings.Join(args, " "))
+		return cmd, usageErrorf("%s does not accept arguments: %s", mode, strings.Join(args, " "))
 	}
 	return cmd, nil
 }
@@ -192,15 +218,15 @@ func parseNoArgCommand(mode string, args []string) (Command, error) {
 func parseCompletionCommand(args []string) (Command, error) {
 	cmd := Command{Mode: ModeCompletion}
 	if len(args) == 0 {
-		return cmd, fmt.Errorf("please specify a shell: bash, zsh, or fish")
+		return cmd, usageErrorf("please specify a shell: bash, zsh, or fish")
 	}
 	if len(args) > 1 {
-		return cmd, fmt.Errorf("too many arguments. Expected one shell: bash, zsh, or fish")
+		return cmd, usageErrorf("too many arguments. Expected one shell: bash, zsh, or fish")
 	}
 
 	shell := strings.ToLower(strings.TrimSpace(args[0]))
 	if _, ok := supportedCompletionShells[shell]; !ok {
-		return cmd, fmt.Errorf("unsupported shell %q. Supported shells: bash, zsh, fish", args[0])
+		return cmd, usageErrorf("unsupported shell %q. Supported shells: bash, zsh, fish", args[0])
 	}
 	cmd.Completion.Shell = shell
 	return cmd, nil
@@ -218,7 +244,10 @@ func parseFlags(fs *flag.FlagSet, args []string, stdout, stderr io.Writer) error
 	} else {
 		_, _ = stderr.Write(buf.Bytes())
 	}
-	return err
+	if err != nil {
+		return wrapFlagError(err)
+	}
+	return nil
 }
 
 func addLangFlag(fs *flag.FlagSet, target *string, usage string) {
@@ -271,10 +300,10 @@ func parseSpeakCommand(args []string, stdout, stderr io.Writer) (Command, error)
 	markExplicitSpeechFlags(fs, &cmd.Speech)
 
 	if fs.NArg() > 0 {
-		return cmd, fmt.Errorf("unexpected arguments: %s. Use --text or -t to provide text", strings.Join(fs.Args(), " "))
+		return cmd, usageErrorf("unexpected arguments: %s. Use --text or -t to provide text", strings.Join(fs.Args(), " "))
 	}
 	if cmd.Speech.Text == "" {
-		return cmd, fmt.Errorf("text is required. Use --text or -t to provide text to synthesize")
+		return cmd, usageErrorf("text is required. Use --text or -t to provide text to synthesize")
 	}
 	return cmd, nil
 }
@@ -297,13 +326,13 @@ func parseSaveCommand(args []string, stdout, stderr io.Writer) (Command, error) 
 	markExplicitSpeechFlags(fs, &cmd.Save.SpeechOpts)
 
 	if fs.NArg() > 0 {
-		return cmd, fmt.Errorf("unexpected arguments: %s. Use --text/-t and --out/-o", strings.Join(fs.Args(), " "))
+		return cmd, usageErrorf("unexpected arguments: %s. Use --text/-t and --out/-o", strings.Join(fs.Args(), " "))
 	}
 	if cmd.Save.Text == "" {
-		return cmd, fmt.Errorf("text is required. Use --text or -t to provide text to synthesize")
+		return cmd, usageErrorf("text is required. Use --text or -t to provide text to synthesize")
 	}
 	if cmd.Save.Out == "" {
-		return cmd, fmt.Errorf("output path is required. Use --out or -o to specify the MP3 file path")
+		return cmd, usageErrorf("output path is required. Use --out or -o to specify the MP3 file path")
 	}
 	return cmd, nil
 }
@@ -320,7 +349,7 @@ func parseVoicesCommand(args []string, stdout, stderr io.Writer) (Command, error
 	markExplicitVoiceListFlags(fs, &cmd.Voices)
 
 	if fs.NArg() > 0 {
-		return cmd, fmt.Errorf("unexpected arguments: %s. Use --lang or -l to filter by language", strings.Join(fs.Args(), " "))
+		return cmd, usageErrorf("unexpected arguments: %s. Use --lang or -l to filter by language", strings.Join(fs.Args(), " "))
 	}
 	return cmd, nil
 }
@@ -401,7 +430,7 @@ func printProfileHelp(w io.Writer) {
 func parseProfileCommand(args []string, stdout, stderr io.Writer) (Command, error) {
 	cmd := Command{Mode: ModeProfile}
 	if len(args) == 0 {
-		return cmd, fmt.Errorf("profile subcommand required. Use: list, create, delete, use, get, or set. Run 'ttscli profile --help' for details")
+		return cmd, usageErrorf("profile subcommand required. Use: list, create, delete, use, get, or set. Run 'ttscli profile --help' for details")
 	}
 
 	subcommand := args[0]
@@ -414,7 +443,7 @@ func parseProfileCommand(args []string, stdout, stderr io.Writer) (Command, erro
 	switch subcommand {
 	case ProfileList:
 		if len(args) > 1 {
-			return cmd, fmt.Errorf("list does not accept arguments. Usage: ttscli profile list")
+			return cmd, usageErrorf("list does not accept arguments. Usage: ttscli profile list")
 		}
 		return cmd, nil
 	case ProfileCreate:
@@ -433,21 +462,21 @@ func parseProfileCommand(args []string, stdout, stderr io.Writer) (Command, erro
 			return cmd, err
 		}
 		if fs.NArg() > 0 {
-			return cmd, fmt.Errorf("unexpected arguments: %s", strings.Join(fs.Args(), " "))
+			return cmd, usageErrorf("unexpected arguments: %s", strings.Join(fs.Args(), " "))
 		}
 		return cmd, nil
 	case ProfileDelete, ProfileUse, ProfileGet:
 		if len(args) < 2 {
-			return cmd, fmt.Errorf("profile key required. Usage: ttscli profile %s gcp:default", subcommand)
+			return cmd, usageErrorf("profile key required. Usage: ttscli profile %s gcp:default", subcommand)
 		}
 		if len(args) > 2 {
-			return cmd, fmt.Errorf("too many arguments. Usage: ttscli profile %s gcp:default", subcommand)
+			return cmd, usageErrorf("too many arguments. Usage: ttscli profile %s gcp:default", subcommand)
 		}
 		cmd.Profile.Key = args[1]
 		return cmd, nil
 	case ProfileSet:
 		if len(args) < 2 {
-			return cmd, fmt.Errorf("profile key required. Usage: ttscli profile set gcp:default --voice en-US-Chirp3-HD-Kore")
+			return cmd, usageErrorf("profile key required. Usage: ttscli profile set gcp:default --voice en-US-Chirp3-HD-Kore")
 		}
 		cmd.Profile.Key = args[1]
 		fs := flag.NewFlagSet(appName+" profile set", flag.ContinueOnError)
@@ -459,13 +488,13 @@ func parseProfileCommand(args []string, stdout, stderr io.Writer) (Command, erro
 			return cmd, err
 		}
 		if fs.NArg() > 0 {
-			return cmd, fmt.Errorf("unexpected arguments: %s", strings.Join(fs.Args(), " "))
+			return cmd, usageErrorf("unexpected arguments: %s", strings.Join(fs.Args(), " "))
 		}
 		if cmd.Profile.Set.Voice == "" && cmd.Profile.Set.Lang == "" {
-			return cmd, fmt.Errorf("at least one flag required: --voice or --lang")
+			return cmd, usageErrorf("at least one flag required: --voice or --lang")
 		}
 		return cmd, nil
 	default:
-		return cmd, fmt.Errorf("unknown profile subcommand %q. Use: list, create, delete, use, get, or set", subcommand)
+		return cmd, usageErrorf("unknown profile subcommand %q. Use: list, create, delete, use, get, or set", subcommand)
 	}
 }

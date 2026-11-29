@@ -29,6 +29,18 @@ func TestRunParseArgsError(t *testing.T) {
 	}
 }
 
+func TestRunUsageErrorFromRealParser(t *testing.T) {
+	reset := stubAppDeps()
+	defer reset()
+
+	// stubAppDeps keeps the real parseArgs: missing --text is a usage error.
+	err := Run([]string{"speak"}, &bytes.Buffer{}, &bytes.Buffer{})
+	var usageErr *cli.UsageError
+	if !errors.As(err, &usageErr) {
+		t.Fatalf("expected *cli.UsageError from the parser, got %T: %v", err, err)
+	}
+}
+
 func TestRunEndToEndFlowWithRealParseArgs(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
