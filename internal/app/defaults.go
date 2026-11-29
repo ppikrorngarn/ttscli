@@ -13,17 +13,17 @@ import (
 // resolveProfileDefaults fills in language and voice when flags were not given.
 // Language: flag, then profile default. Voice: flag, then the profile default
 // voice (only while the resolved language is the one that voice was saved
-// for), then the provider's own default voice for the resolved language. A nil
-// provider skips that last step.
-func resolveProfileDefaults(cfg cli.Config, profile config.Profile, provider tts.Provider) cli.Config {
+// for), then the provider spec's default voice for the resolved language. A
+// zero Spec (provider unknown to the registry) skips that last step.
+func resolveProfileDefaults(cfg cli.Config, profile config.Profile, spec tts.Spec) cli.Config {
 	if !cfg.HasLangFlag && profile.Defaults["lang"] != "" {
 		cfg.Lang = profile.Defaults["lang"]
 	}
 	if !cfg.HasVoiceFlag && profile.Defaults["voice"] != "" && profileVoiceMatchesLang(profile, cfg.Lang) {
 		cfg.Voice = profile.Defaults["voice"]
 	}
-	if cfg.Voice == "" && provider != nil {
-		cfg.Voice = provider.DefaultVoice(cfg.Lang)
+	if cfg.Voice == "" {
+		cfg.Voice = spec.DefaultVoiceFor(cfg.Lang)
 	}
 	return cfg
 }

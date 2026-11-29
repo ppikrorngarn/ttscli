@@ -126,12 +126,11 @@ func runSetupCommand(stdout, stderr io.Writer) error {
 	if runCheck {
 		fmt.Fprintln(stdout, "Running sound check...")
 		req := tts.SynthRequest{
-			Text:          setupSoundCheckText,
-			LanguageCode:  lang,
-			VoiceName:     voice,
-			AudioEncoding: tts.AudioEncodingMP3,
+			Text:         setupSoundCheckText,
+			LanguageCode: lang,
+			VoiceName:    voice,
 		}
-		audioBytes, err := provider.SynthesizeRequest(ctx, req)
+		audioBytes, err := provider.Synthesize(ctx, req)
 		if err != nil {
 			return fmt.Errorf("failed to synthesize sound check: %w", err)
 		}

@@ -67,7 +67,8 @@ func Run(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("create provider: %w", err)
 	}
-	cfg = resolveProfileDefaults(cfg, profile, provider)
+	spec, _ := lookupSpec(profile.Provider)
+	cfg = resolveProfileDefaults(cfg, profile, spec)
 
 	// Execute with provider
 	return runWithProvider(cfg, provider, stdout, stderr)
@@ -88,12 +89,11 @@ func runWithProvider(cfg cli.Config, provider tts.Provider, stdout, stderr io.Wr
 
 	fmt.Fprintln(stdout, "Synthesizing speech...")
 	req := tts.SynthRequest{
-		Text:          cfg.Text,
-		LanguageCode:  cfg.Lang,
-		VoiceName:     cfg.Voice,
-		AudioEncoding: tts.AudioEncodingMP3,
+		Text:         cfg.Text,
+		LanguageCode: cfg.Lang,
+		VoiceName:    cfg.Voice,
 	}
-	audioBytes, err := provider.SynthesizeRequest(ctx, req)
+	audioBytes, err := provider.Synthesize(ctx, req)
 	if err != nil {
 		return fmt.Errorf("failed to synthesize speech: %w", err)
 	}

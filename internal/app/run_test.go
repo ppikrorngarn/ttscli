@@ -40,7 +40,7 @@ func TestRunEndToEndFlowWithRealParseArgs(t *testing.T) {
 				listCalled = true
 				return []tts.Voice{{Name: "en-GB-Neural2-B"}}, nil
 			},
-			synthesizeFn: func(ctx context.Context, text, languageCode, voiceName, audioEncoding string) ([]byte, error) {
+			synthesizeFn: func(ctx context.Context, req tts.SynthRequest) ([]byte, error) {
 				return nil, nil
 			},
 		}, nil
@@ -57,7 +57,7 @@ func TestRunEndToEndFlowWithRealParseArgs(t *testing.T) {
 
 type fakeTTSClient struct {
 	listVoicesFn func(ctx context.Context, langCode string) ([]tts.Voice, error)
-	synthesizeFn func(ctx context.Context, text, languageCode, voiceName, audioEncoding string) ([]byte, error)
+	synthesizeFn func(ctx context.Context, req tts.SynthRequest) ([]byte, error)
 }
 
 func (f *fakeTTSClient) Name() string {
@@ -68,19 +68,8 @@ func (f *fakeTTSClient) ListVoices(ctx context.Context, langCode string) ([]tts.
 	return f.listVoicesFn(ctx, langCode)
 }
 
-func (f *fakeTTSClient) Synthesize(ctx context.Context, text, languageCode, voiceName, audioEncoding string) ([]byte, error) {
-	return f.synthesizeFn(ctx, text, languageCode, voiceName, audioEncoding)
-}
-
-func (f *fakeTTSClient) SynthesizeRequest(ctx context.Context, req tts.SynthRequest) ([]byte, error) {
-	return f.synthesizeFn(ctx, req.Text, req.LanguageCode, req.VoiceName, req.AudioEncoding)
-}
-
-func (f *fakeTTSClient) DefaultVoice(langCode string) string {
-	if langCode == "en-US" {
-		return "en-US-Neural2-F"
-	}
-	return ""
+func (f *fakeTTSClient) Synthesize(ctx context.Context, req tts.SynthRequest) ([]byte, error) {
+	return f.synthesizeFn(ctx, req)
 }
 
 func stubAppDeps() func() {
@@ -140,7 +129,7 @@ func stubAppDeps() func() {
 			listVoicesFn: func(ctx context.Context, langCode string) ([]tts.Voice, error) {
 				return []tts.Voice{{Name: "en-GB-Neural2-B"}}, nil
 			},
-			synthesizeFn: func(ctx context.Context, text, languageCode, voiceName, audioEncoding string) ([]byte, error) {
+			synthesizeFn: func(ctx context.Context, req tts.SynthRequest) ([]byte, error) {
 				return nil, nil
 			},
 		}, nil
@@ -189,7 +178,7 @@ var fakeSpec = tts.Spec{
 			listVoicesFn: func(context.Context, string) ([]tts.Voice, error) {
 				return []tts.Voice{{Name: "xx-XX-Fake-1"}}, nil
 			},
-			synthesizeFn: func(context.Context, string, string, string, string) ([]byte, error) {
+			synthesizeFn: func(context.Context, tts.SynthRequest) ([]byte, error) {
 				return []byte("audio"), nil
 			},
 		}, nil

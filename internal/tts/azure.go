@@ -101,24 +101,10 @@ func (c *AzureClient) Name() string {
 	return azureSpec.Name
 }
 
-// DefaultVoice returns the spec default for the spec's default language and
-// "" otherwise. Azure requires a voice name in every request, so for other
-// languages the caller has to pick one with --voice (see SynthesizeRequest).
-func (c *AzureClient) DefaultVoice(langCode string) string {
-	if strings.EqualFold(langCode, azureSpec.DefaultLang) {
-		return azureSpec.DefaultVoice
-	}
-	return ""
-}
-
-func (c *AzureClient) SynthesizeRequest(ctx context.Context, req SynthRequest) ([]byte, error) {
-	if req.AudioEncoding != "" && req.AudioEncoding != AudioEncodingMP3 {
-		return nil, fmt.Errorf("unsupported audio encoding %q: azure provider only produces %s", req.AudioEncoding, AudioEncodingMP3)
-	}
-
+func (c *AzureClient) Synthesize(ctx context.Context, req SynthRequest) ([]byte, error) {
 	voice := req.VoiceName
 	if voice == "" {
-		voice = c.DefaultVoice(req.LanguageCode)
+		voice = azureSpec.DefaultVoiceFor(req.LanguageCode)
 	}
 	if voice == "" {
 		return nil, fmt.Errorf("azure requires a voice name for language %q; pass --voice (list options with the voices command)", req.LanguageCode)

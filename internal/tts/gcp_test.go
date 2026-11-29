@@ -31,7 +31,7 @@ func TestTTSClientSynthesizeSuccess(t *testing.T) {
 	c := NewGCPClient("k", srv.Client())
 	c.baseURL = srv.URL
 
-	got, err := c.Synthesize(context.Background(), "hello", "en-US", "en-US-Neural2-F", AudioEncodingMP3)
+	got, err := c.Synthesize(context.Background(), SynthRequest{Text: "hello", LanguageCode: "en-US", VoiceName: "en-US-Neural2-F"})
 	if err != nil {
 		t.Fatalf("Synthesize returned error: %v", err)
 	}
@@ -43,7 +43,7 @@ func TestTTSClientSynthesizeSuccess(t *testing.T) {
 func TestTTSClientSynthesizeRequestPayload(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assertAPIKeyHeader(t, r)
-		var req synthesizeRequest
+		var req gcpSynthesizeRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			t.Fatalf("failed to decode request payload: %v", err)
 		}
@@ -66,7 +66,7 @@ func TestTTSClientSynthesizeRequestPayload(t *testing.T) {
 	c := NewGCPClient("k", srv.Client())
 	c.baseURL = srv.URL
 
-	_, err := c.Synthesize(context.Background(), "hello world", "en-GB", "en-GB-Neural2-B", AudioEncodingMP3)
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "hello world", LanguageCode: "en-GB", VoiceName: "en-GB-Neural2-B"})
 	if err != nil {
 		t.Fatalf("Synthesize returned error: %v", err)
 	}
@@ -82,7 +82,7 @@ func TestTTSClientSynthesizeErrorStatus(t *testing.T) {
 	c := NewGCPClient("k", srv.Client())
 	c.baseURL = srv.URL
 
-	_, err := c.Synthesize(context.Background(), "hello", "en-US", "en-US-Neural2-F", AudioEncodingMP3)
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "hello", LanguageCode: "en-US", VoiceName: "en-US-Neural2-F"})
 	want := "tts request failed with status 400"
 	if err == nil || err.Error() != want {
 		t.Fatalf("expected %q, got: %v", want, err)
@@ -101,7 +101,7 @@ func TestTTSClientSynthesizeErrorStatusStructuredMessage(t *testing.T) {
 	c := NewGCPClient("k", srv.Client())
 	c.baseURL = srv.URL
 
-	_, err := c.Synthesize(context.Background(), "hello", "en-US", "en-US-Neural2-F", AudioEncodingMP3)
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "hello", LanguageCode: "en-US", VoiceName: "en-US-Neural2-F"})
 	want := "tts request failed with status 400: API key not valid"
 	if err == nil || err.Error() != want {
 		t.Fatalf("expected %q, got: %v", want, err)
@@ -119,7 +119,7 @@ func TestTTSClientSynthesizeInvalidBase64(t *testing.T) {
 	c := NewGCPClient("k", srv.Client())
 	c.baseURL = srv.URL
 
-	_, err := c.Synthesize(context.Background(), "hello", "en-US", "en-US-Neural2-F", AudioEncodingMP3)
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "hello", LanguageCode: "en-US", VoiceName: "en-US-Neural2-F"})
 	if err == nil || !strings.Contains(err.Error(), "decode audioContent") {
 		t.Fatalf("expected decode error, got: %v", err)
 	}
@@ -136,7 +136,7 @@ func TestTTSClientSynthesizeInvalidJSON(t *testing.T) {
 	c := NewGCPClient("k", srv.Client())
 	c.baseURL = srv.URL
 
-	_, err := c.Synthesize(context.Background(), "hello", "en-US", "en-US-Neural2-F", AudioEncodingMP3)
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "hello", LanguageCode: "en-US", VoiceName: "en-US-Neural2-F"})
 	if err == nil || !strings.Contains(err.Error(), "unmarshal response") {
 		t.Fatalf("expected unmarshal error, got: %v", err)
 	}
@@ -153,7 +153,7 @@ func TestTTSClientSynthesizeEmptyAudioContent(t *testing.T) {
 	c := NewGCPClient("k", srv.Client())
 	c.baseURL = srv.URL
 
-	_, err := c.Synthesize(context.Background(), "hello", "en-US", "en-US-Neural2-F", AudioEncodingMP3)
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "hello", LanguageCode: "en-US", VoiceName: "en-US-Neural2-F"})
 	if err == nil || !strings.Contains(err.Error(), "empty audioContent") {
 		t.Fatalf("expected empty audioContent error, got: %v", err)
 	}
@@ -181,6 +181,40 @@ func TestTTSClientListVoicesSuccess(t *testing.T) {
 	}
 	if len(voices) != 1 || voices[0].Name != "en-GB-Neural2-B" {
 		t.Fatalf("unexpected voices: %#v", voices)
+	}
+	if voices[0].SsmlGender != "MALE" {
+		t.Fatalf("unexpected gender: %q", voices[0].SsmlGender)
+	}
+	if len(voices[0].LanguageCodes) != 1 || voices[0].LanguageCodes[0] != "en-GB" {
+		t.Fatalf("unexpected language codes: %#v", voices[0].LanguageCodes)
+	}
+}
+
+func TestTTSClientListVoicesMapsWireVoice(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assertAPIKeyHeader(t, r)
+		w.Header().Set("Content-Type", "application/json")
+		// The service's own JSON shape (lower-case gender, extra fields) must
+		// be decoded into gcpVoice and mapped onto the shared Voice type.
+		fmt.Fprint(w, `{"voices":[{"languageCodes":["en-US","en-GB"],"name":"en-US-Neural2-F","ssmlGender":" female ","pitch":0}]}`)
+	}))
+	defer srv.Close()
+
+	c := NewGCPClient("k", srv.Client())
+	c.baseURL = srv.URL
+
+	voices, err := c.ListVoices(context.Background(), "")
+	if err != nil {
+		t.Fatalf("ListVoices returned error: %v", err)
+	}
+	if len(voices) != 1 {
+		t.Fatalf("expected 1 voice, got %#v", voices)
+	}
+	if voices[0].Name != "en-US-Neural2-F" || voices[0].SsmlGender != "FEMALE" {
+		t.Fatalf("unexpected mapped voice: %#v", voices[0])
+	}
+	if len(voices[0].LanguageCodes) != 2 || voices[0].LanguageCodes[0] != "en-US" || voices[0].LanguageCodes[1] != "en-GB" {
+		t.Fatalf("unexpected language codes: %#v", voices[0].LanguageCodes)
 	}
 }
 
@@ -266,7 +300,7 @@ func TestTTSClientSynthesizeHTTPCallError(t *testing.T) {
 	})
 	c.baseURL = "https://example.com"
 
-	_, err := c.Synthesize(context.Background(), "hello", "en-US", "en-US-Neural2-F", AudioEncodingMP3)
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "hello", LanguageCode: "en-US", VoiceName: "en-US-Neural2-F"})
 	if err == nil || !strings.Contains(err.Error(), "http call") {
 		t.Fatalf("expected http call error, got: %v", err)
 	}
@@ -288,7 +322,7 @@ func TestTTSClientSynthesizeReadResponseError(t *testing.T) {
 	})
 	c.baseURL = "https://example.com"
 
-	_, err := c.Synthesize(context.Background(), "hello", "en-US", "en-US-Neural2-F", AudioEncodingMP3)
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "hello", LanguageCode: "en-US", VoiceName: "en-US-Neural2-F"})
 	if err == nil || !strings.Contains(err.Error(), "read response") {
 		t.Fatalf("expected read response error, got: %v", err)
 	}
@@ -362,7 +396,7 @@ func TestTTSClientSynthesizeErrorStatusDoesNotLeakResponseBody(t *testing.T) {
 	c := NewGCPClient("k", srv.Client())
 	c.baseURL = srv.URL
 
-	_, err := c.Synthesize(context.Background(), "hello", "en-US", "en-US-Neural2-F", AudioEncodingMP3)
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "hello", LanguageCode: "en-US", VoiceName: "en-US-Neural2-F"})
 	if err == nil {
 		t.Fatal("expected status error")
 	}

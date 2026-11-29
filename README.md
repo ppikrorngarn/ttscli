@@ -463,9 +463,9 @@ internal/config/     JSON config file I/O. Profile CRUD. Two-step path resolutio
 internal/player/     Cross-platform audio playback. macOS: afplay. Linux: mpg123/paplay/ffplay.
                      Windows: mpg123 or ffplay (requires install).
 internal/tts/        Provider interface and shared types (provider.go), the provider registry
-                     with per-provider credential specs (registry.go), shared HTTP plumbing
-                     (httpx.go), and one file per provider implementation (gcp.go, aws.go,
-                     azure.go, ibm.go, alibaba.go).
+                     and name lookup (registry.go), shared HTTP plumbing (httpx.go), and one
+                     file per provider implementation (gcp.go, aws.go, azure.go, ibm.go,
+                     alibaba.go), each declaring its own credential spec and defaults.
 ```
 
 Packages under `internal/` use small, package-level function variables (e.g. `readFile`, `writeFile`, `lookupEnv`) for dependency injection, so tests can stub the filesystem, environment, and HTTP calls without real I/O.

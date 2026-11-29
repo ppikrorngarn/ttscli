@@ -95,7 +95,7 @@ func TestRunSynthesizeError(t *testing.T) {
 			listVoicesFn: func(ctx context.Context, lang string) ([]tts.Voice, error) {
 				return nil, nil
 			},
-			synthesizeFn: func(ctx context.Context, text, lang, voice, enc string) ([]byte, error) {
+			synthesizeFn: func(ctx context.Context, req tts.SynthRequest) ([]byte, error) {
 				return nil, errors.New("upstream rejected")
 			},
 		}, nil

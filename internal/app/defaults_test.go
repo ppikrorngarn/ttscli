@@ -5,6 +5,7 @@ import (
 
 	"github.com/ppikrorngarn/ttscli/internal/cli"
 	"github.com/ppikrorngarn/ttscli/internal/config"
+	"github.com/ppikrorngarn/ttscli/internal/tts"
 )
 
 func TestMaskAPIKey(t *testing.T) {
@@ -108,13 +109,13 @@ func TestResolveProfileDefaults(t *testing.T) {
 	}
 
 	// Neither flag set — profile defaults applied.
-	cfg := resolveProfileDefaults(cli.Config{}, profile, nil)
+	cfg := resolveProfileDefaults(cli.Config{}, profile, tts.Spec{})
 	if cfg.Voice != "en-US-Neural2-F" || cfg.Lang != "en-US" {
 		t.Errorf("expected profile defaults, got voice=%q lang=%q", cfg.Voice, cfg.Lang)
 	}
 
 	// Voice flag set — voice kept, lang from profile.
-	cfg2 := resolveProfileDefaults(cli.Config{Voice: "custom", HasVoiceFlag: true}, profile, nil)
+	cfg2 := resolveProfileDefaults(cli.Config{Voice: "custom", HasVoiceFlag: true}, profile, tts.Spec{})
 	if cfg2.Voice != "custom" {
 		t.Errorf("expected custom voice to be kept, got %q", cfg2.Voice)
 	}
@@ -124,7 +125,7 @@ func TestResolveProfileDefaults(t *testing.T) {
 
 	// Lang flag set to another language — lang kept, and the profile's en-US
 	// voice must not be applied to an en-GB request.
-	cfg3 := resolveProfileDefaults(cli.Config{Lang: "en-GB", HasLangFlag: true}, profile, nil)
+	cfg3 := resolveProfileDefaults(cli.Config{Lang: "en-GB", HasLangFlag: true}, profile, tts.Spec{})
 	if cfg3.Lang != "en-GB" {
 		t.Errorf("expected en-GB to be kept, got %q", cfg3.Lang)
 	}
@@ -133,20 +134,20 @@ func TestResolveProfileDefaults(t *testing.T) {
 	}
 
 	// Lang flag set to the profile's own language — profile voice still applies.
-	cfg3b := resolveProfileDefaults(cli.Config{Lang: "en-us", HasLangFlag: true}, profile, nil)
+	cfg3b := resolveProfileDefaults(cli.Config{Lang: "en-us", HasLangFlag: true}, profile, tts.Spec{})
 	if cfg3b.Voice != "en-US-Neural2-F" {
 		t.Errorf("expected profile voice for matching language (case-insensitive), got %q", cfg3b.Voice)
 	}
 
 	// Profile with a voice but no language: voice applies to any request.
 	voiceOnly := config.Profile{Defaults: map[string]string{"voice": "any-voice"}}
-	cfg3c := resolveProfileDefaults(cli.Config{Lang: "fr-FR", HasLangFlag: true}, voiceOnly, nil)
+	cfg3c := resolveProfileDefaults(cli.Config{Lang: "fr-FR", HasLangFlag: true}, voiceOnly, tts.Spec{})
 	if cfg3c.Voice != "any-voice" {
 		t.Errorf("expected voice-only profile default to apply, got %q", cfg3c.Voice)
 	}
 
 	// Both flags set — both kept.
-	cfg4 := resolveProfileDefaults(cli.Config{Voice: "custom", Lang: "fr-FR", HasVoiceFlag: true, HasLangFlag: true}, profile, nil)
+	cfg4 := resolveProfileDefaults(cli.Config{Voice: "custom", Lang: "fr-FR", HasVoiceFlag: true, HasLangFlag: true}, profile, tts.Spec{})
 	if cfg4.Voice != "custom" || cfg4.Lang != "fr-FR" {
 		t.Errorf("expected flags to take precedence, got voice=%q lang=%q", cfg4.Voice, cfg4.Lang)
 	}
@@ -154,39 +155,45 @@ func TestResolveProfileDefaults(t *testing.T) {
 
 func TestResolveProfileDefaultsEmptyProfileDefaults(t *testing.T) {
 	profile := config.Profile{Defaults: map[string]string{}}
-	cfg := resolveProfileDefaults(cli.Config{Voice: "v", Lang: "l"}, profile, nil)
+	cfg := resolveProfileDefaults(cli.Config{Voice: "v", Lang: "l"}, profile, tts.Spec{})
 	if cfg.Voice != "v" || cfg.Lang != "l" {
 		t.Errorf("expected original values kept when profile has no defaults, got voice=%q lang=%q", cfg.Voice, cfg.Lang)
 	}
 }
 
-func TestResolveProfileDefaultsFallsBackToProviderVoice(t *testing.T) {
-	provider := &fakeTTSClient{} // DefaultVoice: en-US -> en-US-Neural2-F, else ""
+func TestResolveProfileDefaultsFallsBackToSpecVoice(t *testing.T) {
+	spec := tts.Spec{DefaultLang: "en-US", DefaultVoice: "en-US-Neural2-F"}
 	profile := config.Profile{Defaults: map[string]string{"lang": "en-US"}}
 
-	// No voice anywhere: provider default for the resolved language.
-	cfg := resolveProfileDefaults(cli.Config{Lang: "en-US"}, profile, provider)
+	// No voice anywhere: spec default for the resolved language.
+	cfg := resolveProfileDefaults(cli.Config{Lang: "en-US"}, profile, spec)
 	if cfg.Voice != "en-US-Neural2-F" {
-		t.Errorf("expected provider default voice, got %q", cfg.Voice)
+		t.Errorf("expected spec default voice, got %q", cfg.Voice)
 	}
 
-	// Provider has no default for the language: voice stays empty so the
+	// Spec has no default for the language: voice stays empty so the
 	// provider API can pick one.
-	cfg2 := resolveProfileDefaults(cli.Config{Lang: "fr-FR", HasLangFlag: true}, profile, provider)
+	cfg2 := resolveProfileDefaults(cli.Config{Lang: "fr-FR", HasLangFlag: true}, profile, spec)
 	if cfg2.Voice != "" {
 		t.Errorf("expected empty voice for fr-FR, got %q", cfg2.Voice)
 	}
 
-	// Profile voice wins over the provider default.
+	// Profile voice wins over the spec default.
 	withVoice := config.Profile{Defaults: map[string]string{"lang": "en-US", "voice": "en-US-Chirp3-HD-Kore"}}
-	cfg3 := resolveProfileDefaults(cli.Config{Lang: "en-US"}, withVoice, provider)
+	cfg3 := resolveProfileDefaults(cli.Config{Lang: "en-US"}, withVoice, spec)
 	if cfg3.Voice != "en-US-Chirp3-HD-Kore" {
 		t.Errorf("expected profile voice to win, got %q", cfg3.Voice)
 	}
 
 	// Explicit flag wins over everything.
-	cfg4 := resolveProfileDefaults(cli.Config{Lang: "en-US", Voice: "custom", HasVoiceFlag: true}, withVoice, provider)
+	cfg4 := resolveProfileDefaults(cli.Config{Lang: "en-US", Voice: "custom", HasVoiceFlag: true}, withVoice, spec)
 	if cfg4.Voice != "custom" {
 		t.Errorf("expected flag voice to win, got %q", cfg4.Voice)
+	}
+
+	// A zero Spec (provider unknown to the registry) adds no voice.
+	cfg5 := resolveProfileDefaults(cli.Config{Lang: "en-US"}, profile, tts.Spec{})
+	if cfg5.Voice != "" {
+		t.Errorf("expected empty voice for a zero spec, got %q", cfg5.Voice)
 	}
 }

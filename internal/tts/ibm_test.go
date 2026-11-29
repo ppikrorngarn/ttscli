@@ -101,11 +101,11 @@ func TestIBMClientSynthesizeSuccess(t *testing.T) {
 	})
 	defer srv.Close()
 
-	got, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text: "hello", LanguageCode: "en-US", VoiceName: "en-US_MichaelV3Voice", AudioEncoding: AudioEncodingMP3,
+	got, err := c.Synthesize(context.Background(), SynthRequest{
+		Text: "hello", LanguageCode: "en-US", VoiceName: "en-US_MichaelV3Voice",
 	})
 	if err != nil {
-		t.Fatalf("SynthesizeRequest returned error: %v", err)
+		t.Fatalf("Synthesize returned error: %v", err)
 	}
 	if string(got) != string(audio) {
 		t.Fatalf("unexpected audio payload: %q", string(got))
@@ -147,11 +147,11 @@ func TestIBMClientSynthesizeRequestShape(t *testing.T) {
 	})
 	defer srv.Close()
 
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text: "hello world", LanguageCode: "en-GB", VoiceName: "en-GB_KateV3Voice", AudioEncoding: AudioEncodingMP3,
+	_, err := c.Synthesize(context.Background(), SynthRequest{
+		Text: "hello world", LanguageCode: "en-GB", VoiceName: "en-GB_KateV3Voice",
 	})
 	if err != nil {
-		t.Fatalf("SynthesizeRequest returned error: %v", err)
+		t.Fatalf("Synthesize returned error: %v", err)
 	}
 }
 
@@ -166,9 +166,9 @@ func TestIBMClientSynthesizeOmitsVoiceWhenEmpty(t *testing.T) {
 	})
 	defer srv.Close()
 
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{Text: "hi", AudioEncoding: AudioEncodingMP3})
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "hi"})
 	if err != nil {
-		t.Fatalf("SynthesizeRequest returned error: %v", err)
+		t.Fatalf("Synthesize returned error: %v", err)
 	}
 }
 
@@ -185,9 +185,9 @@ func TestIBMClientSynthesizeOmitsVoiceForDefaultLanguage(t *testing.T) {
 	})
 	defer srv.Close()
 
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{Text: "hi", LanguageCode: "en-us", AudioEncoding: AudioEncodingMP3})
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "hi", LanguageCode: "en-us"})
 	if err != nil {
-		t.Fatalf("SynthesizeRequest returned error: %v", err)
+		t.Fatalf("Synthesize returned error: %v", err)
 	}
 }
 
@@ -212,9 +212,9 @@ func TestIBMClientSynthesizeResolvesVoiceForOtherLanguage(t *testing.T) {
 	})
 	defer srv.Close()
 
-	got, err := c.SynthesizeRequest(context.Background(), SynthRequest{Text: "hallo", LanguageCode: "de-de", AudioEncoding: AudioEncodingMP3})
+	got, err := c.Synthesize(context.Background(), SynthRequest{Text: "hallo", LanguageCode: "de-de"})
 	if err != nil {
-		t.Fatalf("SynthesizeRequest returned error: %v", err)
+		t.Fatalf("Synthesize returned error: %v", err)
 	}
 	if string(got) != "mp3" {
 		t.Fatalf("unexpected audio payload: %q", string(got))
@@ -233,7 +233,7 @@ func TestIBMClientSynthesizeNoVoiceForLanguage(t *testing.T) {
 	})
 	defer srv.Close()
 
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{Text: "hi", LanguageCode: "th-TH", AudioEncoding: AudioEncodingMP3})
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "hi", LanguageCode: "th-TH"})
 	if err == nil || !strings.Contains(err.Error(), `no voice available for language "th-TH"`) {
 		t.Fatalf("expected no-voice error, got: %v", err)
 	}
@@ -247,7 +247,7 @@ func TestIBMClientSynthesizeVoiceLookupError(t *testing.T) {
 	})
 	defer srv.Close()
 
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{Text: "hi", LanguageCode: "fr-FR", AudioEncoding: AudioEncodingMP3})
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "hi", LanguageCode: "fr-FR"})
 	want := `look up a voice for language "fr-FR": tts request failed with status 401: Unauthorized`
 	if err == nil || err.Error() != want {
 		t.Fatalf("expected %q, got: %v", want, err)
@@ -278,7 +278,7 @@ func TestIBMClientSynthesizeErrorStatusJSON(t *testing.T) {
 	})
 	defer srv.Close()
 
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{Text: "hi", VoiceName: "en-US_NopeVoice", AudioEncoding: AudioEncodingMP3})
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "hi", VoiceName: "en-US_NopeVoice"})
 	want := "tts request failed with status 404: Model 'en-US_NopeVoice' not found"
 	if err == nil || err.Error() != want {
 		t.Fatalf("expected %q, got: %v", want, err)
@@ -294,7 +294,7 @@ func TestIBMClientSynthesizeErrorStatusUnauthorized(t *testing.T) {
 	})
 	defer srv.Close()
 
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{Text: "hi", AudioEncoding: AudioEncodingMP3})
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "hi"})
 	want := "tts request failed with status 401: Unauthorized"
 	if err == nil || err.Error() != want {
 		t.Fatalf("expected %q, got: %v", want, err)
@@ -310,7 +310,7 @@ func TestIBMClientSynthesizeErrorStatusPlainBodyNotLeaked(t *testing.T) {
 	})
 	defer srv.Close()
 
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{Text: "hi", AudioEncoding: AudioEncodingMP3})
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "hi"})
 	if err == nil || err.Error() != "tts request failed with status 403" {
 		t.Fatalf("expected status-only fallback, got: %v", err)
 	}
@@ -327,7 +327,7 @@ func TestIBMClientSynthesizeNonAudioBodyOn2xx(t *testing.T) {
 	})
 	defer srv.Close()
 
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{Text: "hi", AudioEncoding: AudioEncodingMP3})
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "hi"})
 	if err == nil {
 		t.Fatal("expected non-audio error")
 	}
@@ -344,7 +344,7 @@ func TestIBMClientSynthesizeNonAudioBodySnippetIsBounded(t *testing.T) {
 	})
 	defer srv.Close()
 
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{Text: "hi", AudioEncoding: AudioEncodingMP3})
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "hi"})
 	if err == nil {
 		t.Fatal("expected non-audio error")
 	}
@@ -360,7 +360,7 @@ func TestIBMClientSynthesizeEmptyBody(t *testing.T) {
 	})
 	defer srv.Close()
 
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{Text: "hi", AudioEncoding: AudioEncodingMP3})
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "hi"})
 	if err == nil || !strings.Contains(err.Error(), "empty audio") {
 		t.Fatalf("expected empty audio error, got: %v", err)
 	}
@@ -378,7 +378,7 @@ func TestIBMClientSynthesizeHTTPCallError(t *testing.T) {
 		}),
 	})
 
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{Text: "hi", AudioEncoding: AudioEncodingMP3})
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "hi"})
 	if err == nil || !strings.Contains(err.Error(), "http call") {
 		t.Fatalf("expected http call error, got: %v", err)
 	}
@@ -496,13 +496,13 @@ func TestIBMClientListVoicesInvalidJSON(t *testing.T) {
 
 func TestIBMClientDefaultVoice(t *testing.T) {
 	c := NewIBMClient("k", "https://example.com"+ibmInstancePath, nil)
-	if got := c.DefaultVoice("en-US"); got != "en-US_MichaelV3Voice" {
+	if got := ibmSpec.DefaultVoiceFor("en-US"); got != "en-US_MichaelV3Voice" {
 		t.Fatalf("unexpected default voice for en-US: %q", got)
 	}
-	if got := c.DefaultVoice("en-us"); got != "en-US_MichaelV3Voice" {
+	if got := ibmSpec.DefaultVoiceFor("en-us"); got != "en-US_MichaelV3Voice" {
 		t.Fatalf("expected case-insensitive match, got %q", got)
 	}
-	if got := c.DefaultVoice("de-DE"); got != "" {
+	if got := ibmSpec.DefaultVoiceFor("de-DE"); got != "" {
 		t.Fatalf("expected empty default voice for de-DE, got %q", got)
 	}
 	if c.Name() != "ibm" {

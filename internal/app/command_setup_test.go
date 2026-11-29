@@ -23,7 +23,7 @@ func TestRunSetupCommandSuccess(t *testing.T) {
 			listVoicesFn: func(ctx context.Context, lang string) ([]tts.Voice, error) {
 				return []tts.Voice{{Name: "en-US-Neural2-F"}}, nil
 			},
-			synthesizeFn: func(ctx context.Context, text, lang, voice, enc string) ([]byte, error) {
+			synthesizeFn: func(ctx context.Context, req tts.SynthRequest) ([]byte, error) {
 				return []byte("audio"), nil
 			},
 		}, nil
@@ -126,7 +126,7 @@ func TestRunSetupCommandSoundCheck(t *testing.T) {
 			listVoicesFn: func(ctx context.Context, lang string) ([]tts.Voice, error) {
 				return []tts.Voice{{Name: "en-US-Neural2-F"}}, nil
 			},
-			synthesizeFn: func(ctx context.Context, text, lang, voice, enc string) ([]byte, error) {
+			synthesizeFn: func(ctx context.Context, req tts.SynthRequest) ([]byte, error) {
 				return []byte("audio"), nil
 			},
 		}, nil

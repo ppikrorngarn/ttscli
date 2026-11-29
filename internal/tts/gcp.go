@@ -17,13 +17,31 @@ const (
 	apiPathVoices     = "/v1/voices"
 )
 
+var gcpSpec = Spec{
+	Name:        "gcp",
+	DisplayName: "Google Cloud Text-to-Speech",
+	Credentials: []CredentialField{
+		{
+			Key:    "apiKey",
+			Prompt: "Enter your Google Cloud API key: ",
+			Help:   "Create one in Google Cloud Console under APIs & Services > Credentials and restrict it to the Cloud Text-to-Speech API",
+			Secret: true,
+		},
+	},
+	DefaultLang:  "en-US",
+	DefaultVoice: "en-US-Neural2-F",
+	New: func(creds map[string]string, httpClient *http.Client) (Provider, error) {
+		return NewGCPClient(creds["apiKey"], httpClient), nil
+	},
+}
+
 type GCPClient struct {
 	baseURL    string
 	apiKey     string
 	httpClient *http.Client
 }
 
-type synthesizeRequest struct {
+type gcpSynthesizeRequest struct {
 	Input struct {
 		Text string `json:"text"`
 	} `json:"input"`
@@ -39,12 +57,20 @@ type synthesizeRequest struct {
 	} `json:"audioConfig"`
 }
 
-type synthesizeResponse struct {
+type gcpSynthesizeResponse struct {
 	AudioContent string `json:"audioContent"`
 }
 
-type listVoicesResponse struct {
-	Voices []Voice `json:"voices"`
+// gcpVoice is one entry of the voices response, in the service's own JSON
+// shape. Only the fields the app needs are decoded; the service returns more.
+type gcpVoice struct {
+	LanguageCodes []string `json:"languageCodes"`
+	Name          string   `json:"name"`
+	SsmlGender    string   `json:"ssmlGender"`
+}
+
+type gcpListVoicesResponse struct {
+	Voices []gcpVoice `json:"voices"`
 }
 
 // NewGCPClient returns a Google Cloud Text-to-Speech provider authenticated with an API key.
@@ -61,23 +87,12 @@ func (c *GCPClient) Name() string {
 	return "gcp"
 }
 
-func (c *GCPClient) SynthesizeRequest(ctx context.Context, req SynthRequest) ([]byte, error) {
-	return c.Synthesize(ctx, req.Text, req.LanguageCode, req.VoiceName, req.AudioEncoding)
-}
-
-func (c *GCPClient) DefaultVoice(langCode string) string {
-	if langCode == "en-US" {
-		return "en-US-Neural2-F"
-	}
-	return ""
-}
-
-func (c *GCPClient) Synthesize(ctx context.Context, text, languageCode, voiceName, audioEncoding string) ([]byte, error) {
-	var reqBody synthesizeRequest
-	reqBody.Input.Text = text
-	reqBody.Voice.LanguageCode = languageCode
-	reqBody.Voice.Name = voiceName
-	reqBody.AudioConfig.AudioEncoding = audioEncoding
+func (c *GCPClient) Synthesize(ctx context.Context, req SynthRequest) ([]byte, error) {
+	var reqBody gcpSynthesizeRequest
+	reqBody.Input.Text = req.Text
+	reqBody.Voice.LanguageCode = req.LanguageCode
+	reqBody.Voice.Name = req.VoiceName
+	reqBody.AudioConfig.AudioEncoding = AudioEncodingMP3
 
 	payload, err := json.Marshal(reqBody)
 	if err != nil {
@@ -89,18 +104,18 @@ func (c *GCPClient) Synthesize(ctx context.Context, text, languageCode, voiceNam
 		return nil, fmt.Errorf("build request url: %w", err)
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, reqURL, bytes.NewReader(payload))
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, reqURL, bytes.NewReader(payload))
 	if err != nil {
 		return nil, fmt.Errorf("create request: %w", err)
 	}
-	req.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("Content-Type", "application/json")
 
-	body, err := c.do(req)
+	body, err := c.do(httpReq)
 	if err != nil {
 		return nil, err
 	}
 
-	var parsed synthesizeResponse
+	var parsed gcpSynthesizeResponse
 	if err := json.Unmarshal(body, &parsed); err != nil {
 		return nil, fmt.Errorf("unmarshal response: %w", err)
 	}
@@ -136,12 +151,26 @@ func (c *GCPClient) ListVoices(ctx context.Context, langCode string) ([]Voice, e
 		return nil, err
 	}
 
-	var parsed listVoicesResponse
+	var parsed gcpListVoicesResponse
 	if err := json.Unmarshal(body, &parsed); err != nil {
 		return nil, fmt.Errorf("unmarshal response: %w", err)
 	}
 
-	return parsed.Voices, nil
+	voices := make([]Voice, 0, len(parsed.Voices))
+	for _, v := range parsed.Voices {
+		voices = append(voices, mapGCPVoice(v))
+	}
+	return voices, nil
+}
+
+// mapGCPVoice converts one wire voice into the shared Voice type, normalizing
+// the gender to upper case like the other providers do.
+func mapGCPVoice(v gcpVoice) Voice {
+	return Voice{
+		Name:          v.Name,
+		LanguageCodes: v.LanguageCodes,
+		SsmlGender:    strings.ToUpper(strings.TrimSpace(v.SsmlGender)),
+	}
 }
 
 func (c *GCPClient) buildRequestURL(path string, extraParams url.Values) (string, error) {

@@ -210,23 +210,10 @@ func (c *AlibabaClient) Name() string {
 	return "alibaba"
 }
 
-// DefaultVoice returns xiaoyun for zh-CN. For every other language the user
-// must pick a voice with --voice; the gateway would otherwise silently fall
-// back to xiaoyun, which only speaks Chinese and English.
-func (c *AlibabaClient) DefaultVoice(langCode string) string {
-	if strings.EqualFold(langCode, alibabaSpec.DefaultLang) {
-		return alibabaSpec.DefaultVoice
-	}
-	return ""
-}
-
-func (c *AlibabaClient) SynthesizeRequest(ctx context.Context, req SynthRequest) ([]byte, error) {
-	if req.AudioEncoding != "" && req.AudioEncoding != AudioEncodingMP3 {
-		return nil, fmt.Errorf("alibaba provider only supports %s output, got %q", AudioEncodingMP3, req.AudioEncoding)
-	}
+func (c *AlibabaClient) Synthesize(ctx context.Context, req SynthRequest) ([]byte, error) {
 	voice := req.VoiceName
 	if voice == "" {
-		voice = c.DefaultVoice(req.LanguageCode)
+		voice = alibabaSpec.DefaultVoiceFor(req.LanguageCode)
 	}
 	if voice == "" {
 		return nil, fmt.Errorf("alibaba has no default voice for language %q; pass one with --voice (see ttscli voices)", req.LanguageCode)

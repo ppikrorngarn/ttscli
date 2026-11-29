@@ -14,11 +14,10 @@ import (
 type fakeProvider struct{ creds map[string]string }
 
 func (f fakeProvider) Name() string { return "fake" }
-func (f fakeProvider) SynthesizeRequest(context.Context, SynthRequest) ([]byte, error) {
+func (f fakeProvider) Synthesize(context.Context, SynthRequest) ([]byte, error) {
 	return []byte("audio"), nil
 }
 func (f fakeProvider) ListVoices(context.Context, string) ([]Voice, error) { return nil, nil }
-func (f fakeProvider) DefaultVoice(string) string                          { return "fake-voice" }
 
 var fakeSpec = Spec{
 	Name:        "fake",
@@ -93,6 +92,39 @@ func TestNamesListsEveryImplementedProvider(t *testing.T) {
 		}
 		if spec.Name != name || spec.DisplayName == "" || spec.DefaultLang == "" || spec.DefaultVoice == "" || spec.New == nil || len(spec.Credentials) == 0 {
 			t.Errorf("spec %q is incomplete: %+v", name, spec)
+		}
+	}
+}
+
+func TestSpecDefaultVoiceFor(t *testing.T) {
+	tests := []struct {
+		spec Spec
+		lang string
+		want string
+	}{
+		{gcpSpec, "en-US", "en-US-Neural2-F"},
+		{gcpSpec, "en-us", "en-US-Neural2-F"},
+		{gcpSpec, "EN-US", "en-US-Neural2-F"},
+		{gcpSpec, "en-GB", ""},
+		{gcpSpec, "", ""},
+		{awsSpec, "en-US", "Joanna"},
+		{awsSpec, "en-us", "Joanna"},
+		{awsSpec, "de-DE", ""},
+		{azureSpec, "en-US", "en-US-JennyNeural"},
+		{azureSpec, "en-us", "en-US-JennyNeural"},
+		{azureSpec, "th-TH", ""},
+		{ibmSpec, "en-US", "en-US_MichaelV3Voice"},
+		{ibmSpec, "en-us", "en-US_MichaelV3Voice"},
+		{ibmSpec, "de-DE", ""},
+		{alibabaSpec, "zh-CN", "xiaoyun"},
+		{alibabaSpec, "ZH-cn", "xiaoyun"},
+		{alibabaSpec, "en-US", ""},
+		{Spec{}, "en-US", ""},
+		{Spec{}, "", ""},
+	}
+	for _, tt := range tests {
+		if got := tt.spec.DefaultVoiceFor(tt.lang); got != tt.want {
+			t.Errorf("%s.DefaultVoiceFor(%q) = %q, want %q", tt.spec.Name, tt.lang, got, tt.want)
 		}
 	}
 }
