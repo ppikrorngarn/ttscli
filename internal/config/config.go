@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -210,13 +211,25 @@ func (c *Config) DeleteProfile(key string) error {
 	if c.ActiveKey() == key {
 		c.ActiveProvider = ""
 		c.ActiveProfile = ""
-		for _, p := range c.Profiles {
+		// Promote the remaining profile with the lowest key so the choice is
+		// predictable rather than depending on map iteration order.
+		if keys := c.sortedKeys(); len(keys) > 0 {
+			p := c.Profiles[keys[0]]
 			c.ActiveProvider = p.Provider
 			c.ActiveProfile = p.Name
-			break
 		}
 	}
 	return nil
+}
+
+// sortedKeys returns the profile keys in sorted order.
+func (c *Config) sortedKeys() []string {
+	keys := make([]string, 0, len(c.Profiles))
+	for key := range c.Profiles {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 // SetActive makes the profile stored under key the active one.
