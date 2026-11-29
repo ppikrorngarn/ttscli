@@ -13,8 +13,8 @@ func TestRunCompletionBash(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	parseArgs = func(args []string, stderr io.Writer) (cli.Config, error) {
-		return cli.Config{Mode: cli.ModeCompletion, CompletionShell: "bash"}, nil
+	parseArgs = func(args []string, stdout, stderr io.Writer) (cli.Command, error) {
+		return cli.Command{Mode: cli.ModeCompletion, Completion: cli.CompletionOpts{Shell: "bash"}}, nil
 	}
 
 	var stdout bytes.Buffer
@@ -35,8 +35,8 @@ func TestRunCompletionZsh(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	parseArgs = func(args []string, stderr io.Writer) (cli.Config, error) {
-		return cli.Config{Mode: cli.ModeCompletion, CompletionShell: "zsh"}, nil
+	parseArgs = func(args []string, stdout, stderr io.Writer) (cli.Command, error) {
+		return cli.Command{Mode: cli.ModeCompletion, Completion: cli.CompletionOpts{Shell: "zsh"}}, nil
 	}
 
 	var stdout bytes.Buffer
@@ -60,8 +60,8 @@ func TestRunCompletionFish(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	parseArgs = func(args []string, stderr io.Writer) (cli.Config, error) {
-		return cli.Config{Mode: cli.ModeCompletion, CompletionShell: "fish"}, nil
+	parseArgs = func(args []string, stdout, stderr io.Writer) (cli.Command, error) {
+		return cli.Command{Mode: cli.ModeCompletion, Completion: cli.CompletionOpts{Shell: "fish"}}, nil
 	}
 
 	var stdout bytes.Buffer
@@ -85,8 +85,8 @@ func TestRunCompletionUnsupportedShell(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	parseArgs = func(args []string, stderr io.Writer) (cli.Config, error) {
-		return cli.Config{Mode: cli.ModeCompletion, CompletionShell: "invalid"}, nil
+	parseArgs = func(args []string, stdout, stderr io.Writer) (cli.Command, error) {
+		return cli.Command{Mode: cli.ModeCompletion, Completion: cli.CompletionOpts{Shell: "invalid"}}, nil
 	}
 
 	err := Run([]string{"completion", "invalid"}, &bytes.Buffer{}, &bytes.Buffer{})

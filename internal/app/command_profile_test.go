@@ -93,8 +93,8 @@ func TestRunProfileCommandDispatch(t *testing.T) {
 	defer reset()
 
 	var stdout bytes.Buffer
-	cfg := cli.Config{DefaultSubcommand: cli.ProfileList}
-	if err := runProfileCommand(cfg, &stdout); err != nil {
+	opts := cli.ProfileOpts{Subcommand: cli.ProfileList}
+	if err := runProfileCommand(opts, &stdout); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if !strings.Contains(stdout.String(), "gcp:default") {
@@ -106,8 +106,8 @@ func TestRunProfileCommandUnsupportedSubcommand(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	cfg := cli.Config{DefaultSubcommand: "unknown"}
-	err := runProfileCommand(cfg, &bytes.Buffer{})
+	opts := cli.ProfileOpts{Subcommand: "unknown"}
+	err := runProfileCommand(opts, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "unsupported profile subcommand") {
 		t.Fatalf("expected unsupported subcommand error, got: %v", err)
 	}
@@ -132,8 +132,8 @@ func TestRunProfileCreateSuccess(t *testing.T) {
 	}
 
 	var stdout bytes.Buffer
-	cfg := cli.Config{Provider: "gcp", ProfileName: "work", APIKey: "test-key"}
-	if err := runProfileCreate(cfg, &stdout); err != nil {
+	opts := cli.ProfileCreateOpts{Provider: "gcp", Name: "work", APIKey: "test-key"}
+	if err := runProfileCreate(opts, &stdout); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if !strings.Contains(stdout.String(), "Profile created: gcp:work") {
@@ -158,7 +158,7 @@ func TestRunProfileCreateInvalidCredentials(t *testing.T) {
 		}, nil
 	}
 
-	cfg := cli.Config{Provider: "gcp", ProfileName: "work", APIKey: "bad-key"}
+	cfg := cli.ProfileCreateOpts{Provider: "gcp", Name: "work", APIKey: "bad-key"}
 	err := runProfileCreate(cfg, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "validate provider") || !strings.Contains(err.Error(), "invalid API key") {
 		t.Fatalf("expected credential validation error, got: %v", err)
@@ -191,7 +191,7 @@ func TestRunProfileCreateValidatesWithoutListVoices(t *testing.T) {
 		}, nil
 	}
 
-	cfg := cli.Config{Provider: "gcp", ProfileName: "work", APIKey: "test-key"}
+	cfg := cli.ProfileCreateOpts{Provider: "gcp", Name: "work", APIKey: "test-key"}
 	if err := runProfileCreate(cfg, &bytes.Buffer{}); err != nil {
 		t.Fatalf("expected CheckCredentials alone to validate the profile, got: %v", err)
 	}
@@ -228,8 +228,8 @@ func TestRunProfileCreateNormalizesProviderName(t *testing.T) {
 	}
 
 	var stdout bytes.Buffer
-	cfg := cli.Config{Provider: " GCP ", ProfileName: "work", APIKey: "test-key"}
-	if err := runProfileCreate(cfg, &stdout); err != nil {
+	opts := cli.ProfileCreateOpts{Provider: " GCP ", Name: "work", APIKey: "test-key"}
+	if err := runProfileCreate(opts, &stdout); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if _, exists := saved.Profiles["gcp:work"]; !exists {
@@ -245,8 +245,8 @@ func TestRunProfileCreateAlreadyExists(t *testing.T) {
 	defer reset()
 
 	// stubAppDeps has gcp:default — try to create it again.
-	cfg := cli.Config{Provider: "gcp", ProfileName: "default", APIKey: "test-key"}
-	err := runProfileCreate(cfg, &bytes.Buffer{})
+	opts := cli.ProfileCreateOpts{Provider: "gcp", Name: "default", APIKey: "test-key"}
+	err := runProfileCreate(opts, &bytes.Buffer{})
 	want := `profile "gcp:default" already exists. Choose a different name or delete it first`
 	if err == nil || err.Error() != want {
 		t.Fatalf("expected %q, got: %v", want, err)
@@ -257,8 +257,8 @@ func TestRunProfileCreateMissingProvider(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	cfg := cli.Config{ProfileName: "work", APIKey: "test-key"}
-	err := runProfileCreate(cfg, &bytes.Buffer{})
+	opts := cli.ProfileCreateOpts{Name: "work", APIKey: "test-key"}
+	err := runProfileCreate(opts, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "--provider is required") {
 		t.Fatalf("expected provider required error, got: %v", err)
 	}
@@ -268,8 +268,8 @@ func TestRunProfileCreateMissingName(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	cfg := cli.Config{Provider: "gcp", APIKey: "test-key"}
-	err := runProfileCreate(cfg, &bytes.Buffer{})
+	opts := cli.ProfileCreateOpts{Provider: "gcp", APIKey: "test-key"}
+	err := runProfileCreate(opts, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "--name is required") {
 		t.Fatalf("expected name required error, got: %v", err)
 	}
@@ -279,8 +279,8 @@ func TestRunProfileCreateRejectsInvalidProvider(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	cfg := cli.Config{Provider: "gc:p", ProfileName: "work", APIKey: "test-key"}
-	err := runProfileCreate(cfg, &bytes.Buffer{})
+	opts := cli.ProfileCreateOpts{Provider: "gc:p", Name: "work", APIKey: "test-key"}
+	err := runProfileCreate(opts, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "invalid provider") {
 		t.Fatalf("expected invalid provider error, got: %v", err)
 	}
@@ -296,8 +296,8 @@ func TestRunProfileCreateRejectsUnimplementedProvider(t *testing.T) {
 		return nil, nil
 	}
 
-	cfg := cli.Config{Provider: "aws", ProfileName: "work", APIKey: "test-key"}
-	err := runProfileCreate(cfg, &bytes.Buffer{})
+	opts := cli.ProfileCreateOpts{Provider: "aws", Name: "work", APIKey: "test-key"}
+	err := runProfileCreate(opts, &bytes.Buffer{})
 	want := `provider "aws" is not yet implemented. Available today: gcp`
 	if err == nil || err.Error() != want {
 		t.Fatalf("expected %q, got: %v", want, err)
@@ -317,8 +317,8 @@ func TestRunProfileCreateRejectsUnknownProvider(t *testing.T) {
 		return nil, nil
 	}
 
-	cfg := cli.Config{Provider: "openai", ProfileName: "work", APIKey: "test-key"}
-	err := runProfileCreate(cfg, &bytes.Buffer{})
+	opts := cli.ProfileCreateOpts{Provider: "openai", Name: "work", APIKey: "test-key"}
+	err := runProfileCreate(opts, &bytes.Buffer{})
 	want := `unsupported provider "openai". Supported providers: gcp`
 	if err == nil || err.Error() != want {
 		t.Fatalf("expected %q, got: %v", want, err)
@@ -332,8 +332,8 @@ func TestRunProfileCreateRejectsInvalidProfileName(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	cfg := cli.Config{Provider: "gcp", ProfileName: "wo:rk", APIKey: "test-key"}
-	err := runProfileCreate(cfg, &bytes.Buffer{})
+	opts := cli.ProfileCreateOpts{Provider: "gcp", Name: "wo:rk", APIKey: "test-key"}
+	err := runProfileCreate(opts, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "invalid profile name") {
 		t.Fatalf("expected invalid profile name error, got: %v", err)
 	}
@@ -343,8 +343,8 @@ func TestRunProfileCreateRejectsWhitespaceOnlyName(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	cfg := cli.Config{Provider: "gcp", ProfileName: "   ", APIKey: "test-key"}
-	err := runProfileCreate(cfg, &bytes.Buffer{})
+	opts := cli.ProfileCreateOpts{Provider: "gcp", Name: "   ", APIKey: "test-key"}
+	err := runProfileCreate(opts, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "--name is required") {
 		t.Fatalf("expected name required error, got: %v", err)
 	}
@@ -355,8 +355,8 @@ func TestRunProfileCreateMissingAPIKey(t *testing.T) {
 	defer reset()
 	lookupEnv = func(string) string { return "" }
 
-	cfg := cli.Config{Provider: "gcp", ProfileName: "work"}
-	err := runProfileCreate(cfg, &bytes.Buffer{})
+	opts := cli.ProfileCreateOpts{Provider: "gcp", Name: "work"}
+	err := runProfileCreate(opts, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "--api-key is required") {
 		t.Fatalf("expected api-key required error, got: %v", err)
 	}
@@ -381,7 +381,7 @@ func TestRunProfileCreateAPIKeyFromEnv(t *testing.T) {
 		}, nil
 	}
 
-	cfg := cli.Config{Provider: "gcp", ProfileName: "work"}
+	cfg := cli.ProfileCreateOpts{Provider: "gcp", Name: "work"}
 	if err := runProfileCreate(cfg, &bytes.Buffer{}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -409,7 +409,7 @@ func TestRunProfileCreateAPIKeyFlagWinsOverEnv(t *testing.T) {
 		}, nil
 	}
 
-	cfg := cli.Config{Provider: "gcp", ProfileName: "work", APIKey: "key-flag"}
+	cfg := cli.ProfileCreateOpts{Provider: "gcp", Name: "work", APIKey: "key-flag"}
 	if err := runProfileCreate(cfg, &bytes.Buffer{}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -452,7 +452,7 @@ func TestRunProfileDeleteSuccess(t *testing.T) {
 	}
 
 	var stdout bytes.Buffer
-	if err := runProfileDelete(cli.Config{Profile: "gcp:default"}, &stdout); err != nil {
+	if err := runProfileDelete("gcp:default", &stdout); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if _, exists := saved.Profiles["gcp:default"]; exists {
@@ -467,7 +467,7 @@ func TestRunProfileDeleteNotFound(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	err := runProfileDelete(cli.Config{Profile: "gcp:nonexistent"}, &bytes.Buffer{})
+	err := runProfileDelete("gcp:nonexistent", &bytes.Buffer{})
 	want := `profile "gcp:nonexistent" not found. Run 'ttscli profile list' to see available profiles`
 	if err == nil || err.Error() != want {
 		t.Fatalf("expected %q, got: %v", want, err)
@@ -495,7 +495,7 @@ func TestRunProfileDeleteActiveProfileCleared(t *testing.T) {
 	}
 
 	var stdout bytes.Buffer
-	if err := runProfileDelete(cli.Config{Profile: "gcp:default"}, &stdout); err != nil {
+	if err := runProfileDelete("gcp:default", &stdout); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if saved.ActiveProvider != "" || saved.ActiveProfile != "" {
@@ -526,7 +526,7 @@ func TestRunProfileDeleteActiveSwitchesToRemaining(t *testing.T) {
 	}
 
 	var stdout bytes.Buffer
-	if err := runProfileDelete(cli.Config{Profile: "gcp:default"}, &stdout); err != nil {
+	if err := runProfileDelete("gcp:default", &stdout); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if saved.ActiveProvider != "gcp" || saved.ActiveProfile != "work" {
@@ -568,7 +568,7 @@ func TestRunProfileDeleteActiveSwitchesToLowestKey(t *testing.T) {
 	}
 
 	var stdout bytes.Buffer
-	if err := runProfileDelete(cli.Config{Profile: "gcp:default"}, &stdout); err != nil {
+	if err := runProfileDelete("gcp:default", &stdout); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if saved.ActiveProvider != "aws" || saved.ActiveProfile != "backup" {
@@ -598,7 +598,7 @@ func TestRunProfileUseSuccess(t *testing.T) {
 	}
 
 	var stdout bytes.Buffer
-	if err := runProfileUse(cli.Config{Profile: "gcp:work"}, &stdout); err != nil {
+	if err := runProfileUse("gcp:work", &stdout); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if saved.ActiveProvider != "gcp" || saved.ActiveProfile != "work" {
@@ -613,7 +613,7 @@ func TestRunProfileUseInvalidFormat(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	err := runProfileUse(cli.Config{Profile: "invalid-format"}, &bytes.Buffer{})
+	err := runProfileUse("invalid-format", &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "invalid profile key") {
 		t.Fatalf("expected invalid format error, got: %v", err)
 	}
@@ -623,7 +623,7 @@ func TestRunProfileDeleteInvalidFormat(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	err := runProfileDelete(cli.Config{Profile: "gcp"}, &bytes.Buffer{})
+	err := runProfileDelete("gcp", &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "invalid profile key") {
 		t.Fatalf("expected invalid profile key error, got: %v", err)
 	}
@@ -633,7 +633,7 @@ func TestRunProfileUseNotFound(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	err := runProfileUse(cli.Config{Profile: "gcp:nonexistent"}, &bytes.Buffer{})
+	err := runProfileUse("gcp:nonexistent", &bytes.Buffer{})
 	want := `profile "gcp:nonexistent" not found. Run 'ttscli profile list' to see available profiles`
 	if err == nil || err.Error() != want {
 		t.Fatalf("expected %q, got: %v", want, err)
@@ -645,7 +645,7 @@ func TestRunProfileGetSuccess(t *testing.T) {
 	defer reset()
 
 	var stdout bytes.Buffer
-	if err := runProfileGet(cli.Config{Profile: "gcp:default"}, &stdout); err != nil {
+	if err := runProfileGet("gcp:default", &stdout); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	out := stdout.String()
@@ -658,7 +658,7 @@ func TestRunProfileGetNotFound(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	err := runProfileGet(cli.Config{Profile: "gcp:nonexistent"}, &bytes.Buffer{})
+	err := runProfileGet("gcp:nonexistent", &bytes.Buffer{})
 	want := `profile "gcp:nonexistent" not found. Run 'ttscli profile list' to see available profiles`
 	if err == nil || err.Error() != want {
 		t.Fatalf("expected %q, got: %v", want, err)
@@ -669,7 +669,7 @@ func TestRunProfileGetInvalidFormat(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	err := runProfileGet(cli.Config{Profile: "gcp:"}, &bytes.Buffer{})
+	err := runProfileGet("gcp:", &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "invalid profile key") {
 		t.Fatalf("expected invalid profile key error, got: %v", err)
 	}
@@ -679,7 +679,7 @@ func TestRunProfileGetMasksAPIKey(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 	var stdout bytes.Buffer
-	if err := runProfileGet(cli.Config{Profile: "gcp:default"}, &stdout); err != nil {
+	if err := runProfileGet("gcp:default", &stdout); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if strings.Contains(stdout.String(), "test-api-key") {
@@ -698,8 +698,8 @@ func TestRunProfileSetVoice(t *testing.T) {
 	}
 
 	var stdout bytes.Buffer
-	cfg := cli.Config{Profile: "gcp:default", DefaultVoice: "en-US-Chirp3-HD-Kore"}
-	if err := runProfileSet(cfg, &stdout); err != nil {
+	opts := cli.ProfileSetOpts{Voice: "en-US-Chirp3-HD-Kore"}
+	if err := runProfileSet("gcp:default", opts, &stdout); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if saved.Profiles["gcp:default"].Defaults["voice"] != "en-US-Chirp3-HD-Kore" {
@@ -724,8 +724,8 @@ func TestRunProfileSetLang(t *testing.T) {
 	}
 
 	var stdout bytes.Buffer
-	cfg := cli.Config{Profile: "gcp:default", DefaultLang: "en-GB"}
-	if err := runProfileSet(cfg, &stdout); err != nil {
+	opts := cli.ProfileSetOpts{Lang: "en-GB"}
+	if err := runProfileSet("gcp:default", opts, &stdout); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if saved.Profiles["gcp:default"].Defaults["lang"] != "en-GB" {
@@ -748,8 +748,8 @@ func TestRunProfileSetVoiceAndLang(t *testing.T) {
 	}
 
 	var stdout bytes.Buffer
-	cfg := cli.Config{Profile: "gcp:default", DefaultVoice: "en-US-Chirp3-HD-Kore", DefaultLang: "en-US"}
-	if err := runProfileSet(cfg, &stdout); err != nil {
+	opts := cli.ProfileSetOpts{Voice: "en-US-Chirp3-HD-Kore", Lang: "en-US"}
+	if err := runProfileSet("gcp:default", opts, &stdout); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if saved.Profiles["gcp:default"].Defaults["voice"] != "en-US-Chirp3-HD-Kore" {
@@ -764,8 +764,8 @@ func TestRunProfileSetNotFound(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	cfg := cli.Config{Profile: "gcp:nonexistent", DefaultVoice: "en-US-Chirp3-HD-Kore"}
-	err := runProfileSet(cfg, &bytes.Buffer{})
+	opts := cli.ProfileSetOpts{Voice: "en-US-Chirp3-HD-Kore"}
+	err := runProfileSet("gcp:nonexistent", opts, &bytes.Buffer{})
 	want := `profile "gcp:nonexistent" not found. Run 'ttscli profile list' to see available profiles`
 	if err == nil || err.Error() != want {
 		t.Fatalf("expected %q, got: %v", want, err)
@@ -776,8 +776,8 @@ func TestRunProfileSetInvalidFormat(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	cfg := cli.Config{Profile: "invalid", DefaultVoice: "en-US-Chirp3-HD-Kore"}
-	err := runProfileSet(cfg, &bytes.Buffer{})
+	opts := cli.ProfileSetOpts{Voice: "en-US-Chirp3-HD-Kore"}
+	err := runProfileSet("invalid", opts, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "invalid profile key") {
 		t.Fatalf("expected invalid profile key error, got: %v", err)
 	}
@@ -802,7 +802,7 @@ func TestRunProfileCreateValidatesDefaultVoice(t *testing.T) {
 	saveCalled := false
 	saveConfig = func(config.Config) error { saveCalled = true; return nil }
 
-	cfg := cli.Config{Provider: "gcp", ProfileName: "work", APIKey: "test-key", DefaultVoice: "xx-XX-NotReal"}
+	cfg := cli.ProfileCreateOpts{Provider: "gcp", Name: "work", APIKey: "test-key", Voice: "xx-XX-NotReal"}
 	err := runProfileCreate(cfg, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "not available") {
 		t.Fatalf("expected voice not available error, got: %v", err)
@@ -832,7 +832,7 @@ func TestRunProfileCreateStoresValidatedVoice(t *testing.T) {
 	var saved config.Config
 	saveConfig = func(cfg config.Config) error { saved = cfg; return nil }
 
-	cfg := cli.Config{Provider: "gcp", ProfileName: "work", APIKey: "test-key", DefaultVoice: "en-US-Neural2-F"}
+	cfg := cli.ProfileCreateOpts{Provider: "gcp", Name: "work", APIKey: "test-key", Voice: "en-US-Neural2-F"}
 	if err := runProfileCreate(cfg, &bytes.Buffer{}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -852,7 +852,7 @@ func TestRunProfileCreateSetsActiveWhenNone(t *testing.T) {
 	saveConfig = func(cfg config.Config) error { saved = cfg; return nil }
 
 	var stdout bytes.Buffer
-	cfg := cli.Config{Provider: "gcp", ProfileName: "work", APIKey: "test-key"}
+	cfg := cli.ProfileCreateOpts{Provider: "gcp", Name: "work", APIKey: "test-key"}
 	if err := runProfileCreate(cfg, &stdout); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -873,7 +873,7 @@ func TestRunProfileCreateKeepsExistingActive(t *testing.T) {
 	saveConfig = func(cfg config.Config) error { saved = cfg; return nil }
 
 	var stdout bytes.Buffer
-	cfg := cli.Config{Provider: "gcp", ProfileName: "work", APIKey: "test-key"}
+	cfg := cli.ProfileCreateOpts{Provider: "gcp", Name: "work", APIKey: "test-key"}
 	if err := runProfileCreate(cfg, &stdout); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

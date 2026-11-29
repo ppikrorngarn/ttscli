@@ -11,27 +11,24 @@ import (
 
 // Run is the public entry point for the CLI.
 func Run(args []string, stdout, stderr io.Writer) error {
-	cfg, err := parseArgs(args, stderr)
+	cmd, err := parseArgs(args, stdout, stderr)
 	if err != nil {
 		return err
 	}
 
-	switch cfg.Mode {
+	switch cmd.Mode {
 	case cli.ModeSetup:
 		return runSetupCommand(stdout, stderr)
 	case cli.ModeDoctor:
 		return runDoctorCommand(stdout)
 	case cli.ModeCompletion:
-		return runCompletionCommand(cfg, stdout)
+		return runCompletionCommand(cmd.Completion, stdout)
 	case cli.ModeProfile:
-		return runProfileCommand(cfg, stdout)
-	case "":
-		// Test compatibility when ParseArgs is stubbed without mode.
-		cfg.Mode = cli.ModeSpeak
+		return runProfileCommand(cmd.Profile, stdout)
 	case cli.ModeSpeak, cli.ModeSave, cli.ModeVoices:
 		// Continue with synth/list flow below.
 	default:
-		return fmt.Errorf("unsupported mode: %s. Run 'ttscli --help' for available commands", cfg.Mode)
+		return fmt.Errorf("unsupported mode: %s. Run 'ttscli --help' for available commands", cmd.Mode)
 	}
 
 	// Load profile-based config
@@ -41,19 +38,9 @@ func Run(args []string, stdout, stderr io.Writer) error {
 	}
 
 	// Determine which profile to use
-	var profileKey string
-	if cfg.Profile != "" {
-		var err error
-		profileKey, _, _, err = config.ParseProfileKey(cfg.Profile)
-		if err != nil {
-			return err
-		}
-	} else {
-		// Use active profile from config
-		profileKey = appCfg.ActiveKey()
-		if profileKey == "" {
-			return fmt.Errorf("no active profile set. Run 'ttscli profile use <provider:name>' or use --profile flag")
-		}
+	profileKey, err := resolveProfileKey(cmd, appCfg)
+	if err != nil {
+		return err
 	}
 
 	// Get the profile
@@ -67,45 +54,85 @@ func Run(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return fmt.Errorf("create provider: %w", err)
 	}
+
 	spec, _ := lookupSpec(profile.Provider)
-	cfg = resolveProfileDefaults(cfg, profile, spec)
 
 	// Execute with provider
-	return runWithProvider(cfg, provider, stdout, stderr)
+	switch cmd.Mode {
+	case cli.ModeVoices:
+		lang := cmd.Voices.Lang
+		if !cmd.Voices.HasLangFlag && profile.Defaults["lang"] != "" {
+			lang = profile.Defaults["lang"]
+		}
+		return runVoicesWithProvider(provider, lang, stdout)
+	case cli.ModeSave:
+		opts := resolveProfileDefaults(cmd.Save.SpeechOpts, profile, spec)
+		return runSynthWithProvider(opts, cmd.Save.Out, false, provider, stdout, stderr)
+	default: // cli.ModeSpeak
+		opts := resolveProfileDefaults(cmd.Speech, profile, spec)
+		return runSynthWithProvider(opts, "", true, provider, stdout, stderr)
+	}
 }
 
-func runWithProvider(cfg cli.Config, provider tts.Provider, stdout, stderr io.Writer) error {
+// resolveProfileKey picks the profile key from the command's --profile flag, or
+// falls back to the active profile in config.
+func resolveProfileKey(cmd cli.Command, appCfg config.Config) (string, error) {
+	var profileFlag string
+	switch cmd.Mode {
+	case cli.ModeVoices:
+		profileFlag = cmd.Voices.Profile
+	case cli.ModeSave:
+		profileFlag = cmd.Save.Profile
+	default:
+		profileFlag = cmd.Speech.Profile
+	}
+
+	if profileFlag != "" {
+		key, _, _, err := config.ParseProfileKey(profileFlag)
+		return key, err
+	}
+	key := appCfg.ActiveKey()
+	if key == "" {
+		return "", fmt.Errorf("no active profile set. Run 'ttscli profile use <provider:name>' or use --profile flag")
+	}
+	return key, nil
+}
+
+func runVoicesWithProvider(provider tts.Provider, lang string, stdout io.Writer) error {
 	ctx, stop := newAppCtx()
 	defer stop()
 
-	if cfg.ListVoices {
-		voices, err := provider.ListVoices(ctx, cfg.Lang)
-		if err != nil {
-			return fmt.Errorf("failed to list voices: %w", err)
-		}
-		printVoices(stdout, cfg.Lang, voices)
-		return nil
+	voices, err := provider.ListVoices(ctx, lang)
+	if err != nil {
+		return fmt.Errorf("failed to list voices: %w", err)
 	}
+	printVoices(stdout, lang, voices)
+	return nil
+}
+
+func runSynthWithProvider(opts cli.SpeechOpts, out string, play bool, provider tts.Provider, stdout, stderr io.Writer) error {
+	ctx, stop := newAppCtx()
+	defer stop()
 
 	fmt.Fprintln(stdout, "Synthesizing speech...")
 	req := tts.SynthRequest{
-		Text:         cfg.Text,
-		LanguageCode: cfg.Lang,
-		VoiceName:    cfg.Voice,
+		Text:         opts.Text,
+		LanguageCode: opts.Lang,
+		VoiceName:    opts.Voice,
 	}
 	audioBytes, err := provider.Synthesize(ctx, req)
 	if err != nil {
 		return fmt.Errorf("failed to synthesize speech: %w", err)
 	}
 
-	if cfg.SavePath != "" {
-		if err := writeFile(cfg.SavePath, audioBytes, 0o644); err != nil {
+	if out != "" {
+		if err := writeFile(out, audioBytes, 0o644); err != nil {
 			return fmt.Errorf("failed to save audio file: %w", err)
 		}
-		fmt.Fprintf(stdout, "✓ Saved audio to: %s\n", cfg.SavePath)
+		fmt.Fprintf(stdout, "✓ Saved audio to: %s\n", out)
 	}
 
-	if cfg.Play {
+	if play {
 		fmt.Fprintln(stdout, "Playing audio...")
 		if err := playAudio(ctx, audioBytes, stdout, stderr); err != nil {
 			return fmt.Errorf("failed to play audio: %w", err)

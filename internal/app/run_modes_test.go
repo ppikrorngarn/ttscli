@@ -18,8 +18,8 @@ func TestRunSpeakMode(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	parseArgs = func(args []string, stderr io.Writer) (cli.Config, error) {
-		return cli.Config{Mode: cli.ModeSpeak, Text: "hello", Lang: "en-US", Voice: "en-US-Neural2-F", Play: true}, nil
+	parseArgs = func(args []string, stdout, stderr io.Writer) (cli.Command, error) {
+		return cli.Command{Mode: cli.ModeSpeak, Speech: cli.SpeechOpts{Text: "hello", Lang: "en-US", Voice: "en-US-Neural2-F"}}, nil
 	}
 	playCalled := false
 	playAudio = func(ctx context.Context, audio []byte, stdout, stderr io.Writer) error {
@@ -39,8 +39,8 @@ func TestRunSaveMode(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	parseArgs = func(args []string, stderr io.Writer) (cli.Config, error) {
-		return cli.Config{Mode: cli.ModeSave, Text: "hello", Lang: "en-US", Voice: "en-US-Neural2-F", SavePath: "out.mp3"}, nil
+	parseArgs = func(args []string, stdout, stderr io.Writer) (cli.Command, error) {
+		return cli.Command{Mode: cli.ModeSave, Save: cli.SaveOpts{SpeechOpts: cli.SpeechOpts{Text: "hello", Lang: "en-US", Voice: "en-US-Neural2-F"}, Out: "out.mp3"}}, nil
 	}
 	var savedPath string
 	writeFile = func(path string, data []byte, _ os.FileMode) error {
@@ -60,8 +60,8 @@ func TestRunProfileFlag(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	parseArgs = func(args []string, stderr io.Writer) (cli.Config, error) {
-		return cli.Config{Mode: cli.ModeVoices, ListVoices: true, Lang: "en-US", Profile: "gcp:default"}, nil
+	parseArgs = func(args []string, stdout, stderr io.Writer) (cli.Command, error) {
+		return cli.Command{Mode: cli.ModeVoices, Voices: cli.VoicesOpts{Lang: "en-US", Profile: "gcp:default"}}, nil
 	}
 
 	if err := Run([]string{"voices", "--profile", "gcp:default"}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
@@ -73,8 +73,8 @@ func TestRunProfileFlagInvalidFormat(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	parseArgs = func(args []string, stderr io.Writer) (cli.Config, error) {
-		return cli.Config{Mode: cli.ModeVoices, ListVoices: true, Lang: "en-US", Profile: "gcp"}, nil
+	parseArgs = func(args []string, stdout, stderr io.Writer) (cli.Command, error) {
+		return cli.Command{Mode: cli.ModeVoices, Voices: cli.VoicesOpts{Lang: "en-US", Profile: "gcp"}}, nil
 	}
 
 	err := Run([]string{"voices", "--profile", "gcp"}, &bytes.Buffer{}, &bytes.Buffer{})
@@ -87,8 +87,8 @@ func TestRunSynthesizeError(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	parseArgs = func(args []string, stderr io.Writer) (cli.Config, error) {
-		return cli.Config{Mode: cli.ModeSpeak, Text: "hello", Lang: "en-US", Voice: "en-US-Neural2-F", Play: true}, nil
+	parseArgs = func(args []string, stdout, stderr io.Writer) (cli.Command, error) {
+		return cli.Command{Mode: cli.ModeSpeak, Speech: cli.SpeechOpts{Text: "hello", Lang: "en-US", Voice: "en-US-Neural2-F"}}, nil
 	}
 	newProvider = func(profile config.Profile) (tts.Provider, error) {
 		return &fakeTTSClient{
@@ -114,8 +114,8 @@ func TestRunSaveWriteFileError(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	parseArgs = func(args []string, stderr io.Writer) (cli.Config, error) {
-		return cli.Config{Mode: cli.ModeSave, Text: "hello", Lang: "en-US", Voice: "en-US-Neural2-F", SavePath: "out.mp3"}, nil
+	parseArgs = func(args []string, stdout, stderr io.Writer) (cli.Command, error) {
+		return cli.Command{Mode: cli.ModeSave, Save: cli.SaveOpts{SpeechOpts: cli.SpeechOpts{Text: "hello", Lang: "en-US", Voice: "en-US-Neural2-F"}, Out: "out.mp3"}}, nil
 	}
 	writeFile = func(path string, data []byte, _ os.FileMode) error {
 		return errors.New("disk full")
@@ -134,8 +134,8 @@ func TestRunPlayAudioError(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	parseArgs = func(args []string, stderr io.Writer) (cli.Config, error) {
-		return cli.Config{Mode: cli.ModeSpeak, Text: "hello", Lang: "en-US", Voice: "en-US-Neural2-F", Play: true}, nil
+	parseArgs = func(args []string, stdout, stderr io.Writer) (cli.Command, error) {
+		return cli.Command{Mode: cli.ModeSpeak, Speech: cli.SpeechOpts{Text: "hello", Lang: "en-US", Voice: "en-US-Neural2-F"}}, nil
 	}
 	playAudio = func(ctx context.Context, audio []byte, stdout, stderr io.Writer) error {
 		return errors.New("no audio device")
@@ -154,8 +154,8 @@ func TestRunPlayAudioReceivesSignalContext(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	parseArgs = func(args []string, stderr io.Writer) (cli.Config, error) {
-		return cli.Config{Mode: cli.ModeSpeak, Text: "hello", Lang: "en-US", Voice: "en-US-Neural2-F", Play: true}, nil
+	parseArgs = func(args []string, stdout, stderr io.Writer) (cli.Command, error) {
+		return cli.Command{Mode: cli.ModeSpeak, Speech: cli.SpeechOpts{Text: "hello", Lang: "en-US", Voice: "en-US-Neural2-F"}}, nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -176,8 +176,8 @@ func TestRunNoActiveProfile(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	parseArgs = func(args []string, stderr io.Writer) (cli.Config, error) {
-		return cli.Config{Mode: cli.ModeVoices, ListVoices: true, Lang: "en-US"}, nil
+	parseArgs = func(args []string, stdout, stderr io.Writer) (cli.Command, error) {
+		return cli.Command{Mode: cli.ModeVoices, Voices: cli.VoicesOpts{Lang: "en-US"}}, nil
 	}
 	loadConfig = func() (config.Config, error) {
 		return config.Config{

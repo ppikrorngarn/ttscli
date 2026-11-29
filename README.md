@@ -266,7 +266,8 @@ Prefer managing profiles via the `ttscli profile` subcommands (see [Command Refe
 - `ttscli profile get <provider:name>`: Show profile details.
 - `ttscli profile set <provider:name>`: Update default voice and/or language for an existing profile.
 - `ttscli --version`: Print build metadata.
-- `ttscli --help`: Show top-level help.
+- `ttscli --help`: Show top-level help (printed to stdout, so it can be piped, e.g. `ttscli --help | less`).
+- `ttscli profile --help`: Show profile subcommand help. Per-command help such as `ttscli speak --help` and `ttscli profile create --help` also prints to stdout.
 
 ### `speak` Flags (also applies to the `say` alias)
 
@@ -466,7 +467,8 @@ The codebase is organized into a thin `cmd/` entry point and focused `internal/`
 
 ```
 cmd/ttscli/          Binary entry point. Injects version/commit/date via ldflags at build time.
-internal/cli/        Argument parsing. Owns the Config struct and all mode/subcommand constants.
+internal/cli/        Argument parsing. Owns the Command value (per-command option structs such as
+                     SpeechOpts and ProfileCreateOpts) and all mode/subcommand constants.
 internal/app/        Command handlers (setup, doctor, profile, completion) and the voices table.
                      Orchestrates the run flow: parse args -> resolve profile -> create provider
                      via the registry -> execute. Knows no provider by name.
