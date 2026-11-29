@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -62,8 +63,28 @@ var awsSpec = Spec{
 	DefaultLang:  "en-US",
 	DefaultVoice: "Joanna",
 	New: func(creds map[string]string, httpClient *http.Client) (Provider, error) {
-		return NewAWSClient(creds["accessKeyId"], creds["secretAccessKey"], creds["region"], httpClient), nil
+		region := creds["region"]
+		if err := validateAWSRegion(region); err != nil {
+			return nil, err
+		}
+		return NewAWSClient(creds["accessKeyId"], creds["secretAccessKey"], region, httpClient), nil
 	},
+}
+
+// awsRegionPattern matches region identifiers that are safe to place in the
+// Polly host name: lowercase letters, digits and hyphens (us-east-1).
+var awsRegionPattern = regexp.MustCompile(`^[a-z0-9-]+$`)
+
+// validateAWSRegion checks the region before it is formatted into a host
+// name, the same way normalizeAzureRegion guards the Azure endpoint.
+func validateAWSRegion(region string) error {
+	if region == "" {
+		return fmt.Errorf("aws region must not be empty")
+	}
+	if !awsRegionPattern.MatchString(region) {
+		return fmt.Errorf("invalid aws region %q: expected lowercase letters, digits and hyphens only, e.g. us-east-1", region)
+	}
+	return nil
 }
 
 // AWSClient talks to the Amazon Polly REST API, signing every request with
