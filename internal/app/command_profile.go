@@ -50,7 +50,7 @@ func runProfileList(stdout io.Writer) error {
 	fmt.Fprintln(stdout, "──────────────── ───────── ───────── ───────────────────── ────────")
 	for key, profile := range appCfg.Profiles {
 		isActive := ""
-		if profile.Provider == appCfg.ActiveProvider && profile.Name == appCfg.ActiveProfile {
+		if appCfg.IsActive(profile) {
 			isActive = " ✓"
 		}
 		defaultVoice := profile.Defaults["voice"]
@@ -103,7 +103,7 @@ func runProfileCreate(cfg cli.Config, stdout io.Writer) error {
 
 	normalizedProvider := strings.ToLower(strings.TrimSpace(cfg.Provider))
 
-	profileKey, providerName, profileName, err := config.BuildProfileKey(normalizedProvider, cfg.ProfileName)
+	_, providerName, profileName, err := config.BuildProfileKey(normalizedProvider, cfg.ProfileName)
 	if err != nil {
 		return err
 	}
@@ -120,53 +120,21 @@ func runProfileCreate(cfg cli.Config, stdout io.Writer) error {
 		return err
 	}
 
-	appCfg, err := loadConfig()
-	if err != nil {
-		return fmt.Errorf("load config: %w", err)
-	}
-
-	if _, exists := appCfg.Profiles[profileKey]; exists {
-		return fmt.Errorf("profile %q already exists. Choose a different name or delete it first", profileKey)
-	}
-
-	profile := config.Profile{
-		Provider:    providerName,
-		Name:        profileName,
-		Credentials: creds,
-		Defaults:    make(map[string]string),
-	}
-
+	defaults := make(map[string]string)
 	if cfg.DefaultVoice != "" {
-		profile.Defaults["voice"] = cfg.DefaultVoice
+		defaults["voice"] = cfg.DefaultVoice
 	}
 
 	fmt.Fprintln(stdout, "Validating provider credentials...")
 
-	provider, err := newProvider(profile)
+	profileKey, _, isActive, err := createProfile(spec, profileName, creds, defaults)
 	if err != nil {
-		return fmt.Errorf("create provider: %w", err)
-	}
-
-	ctx, stop := newAppCtx()
-	defer stop()
-
-	if err := provider.CheckCredentials(ctx); err != nil {
-		return fmt.Errorf("validate provider: %w", err)
-	}
-
-	appCfg.Profiles[profileKey] = profile
-	if appCfg.ActiveProvider == "" && appCfg.ActiveProfile == "" {
-		appCfg.ActiveProvider = profile.Provider
-		appCfg.ActiveProfile = profile.Name
-	}
-
-	if err := saveConfig(appCfg); err != nil {
-		return fmt.Errorf("save config: %w", err)
+		return err
 	}
 
 	fmt.Fprintln(stdout)
 	fmt.Fprintf(stdout, "✓ Profile created: %s\n", profileKey)
-	if profile.Provider == appCfg.ActiveProvider && profile.Name == appCfg.ActiveProfile {
+	if isActive {
 		fmt.Fprintf(stdout, "✓ Profile set as active.\n")
 	}
 	fmt.Fprintln(stdout)
@@ -174,6 +142,69 @@ func runProfileCreate(cfg cli.Config, stdout io.Writer) error {
 	fmt.Fprintf(stdout, "  ttscli speak --text \"Hello\" --profile %s\n", profileKey)
 	fmt.Fprintf(stdout, "  ttscli profile use %s\n", profileKey)
 	return nil
+}
+
+// createProfile is the single creation path shared by setup and profile
+// create. It validates the profile key, checks the credentials against the
+// provider, requires a requested default voice to exist for the validation
+// language, stores the profile (making it active when none is set) and saves
+// the config. It returns the stored key, the profile, and whether the profile
+// is the active one.
+func createProfile(spec tts.Spec, name string, creds map[string]string, defaults map[string]string) (string, config.Profile, bool, error) {
+	profileKey, providerName, profileName, err := config.BuildProfileKey(spec.Name, name)
+	if err != nil {
+		return "", config.Profile{}, false, err
+	}
+
+	profile := config.Profile{
+		Provider:    providerName,
+		Name:        profileName,
+		Credentials: creds,
+		Defaults:    defaults,
+	}
+
+	appCfg, err := loadConfig()
+	if err != nil {
+		return "", config.Profile{}, false, fmt.Errorf("load config: %w", err)
+	}
+	if _, err := appCfg.Lookup(profileKey); err == nil {
+		return "", config.Profile{}, false, fmt.Errorf("profile %q already exists. Choose a different name or delete it first", profileKey)
+	}
+
+	provider, err := newProvider(profile)
+	if err != nil {
+		return "", config.Profile{}, false, fmt.Errorf("create provider: %w", err)
+	}
+
+	ctx, stop := newAppCtx()
+	defer stop()
+
+	if err := provider.CheckCredentials(ctx); err != nil {
+		return "", config.Profile{}, false, fmt.Errorf("validate provider: %w", err)
+	}
+
+	// A requested default voice must exist for the language it will be used with.
+	if voice := defaults["voice"]; voice != "" {
+		checkLang := defaults["lang"]
+		if checkLang == "" {
+			checkLang = spec.DefaultLang
+		}
+		voices, err := provider.ListVoices(ctx, checkLang)
+		if err != nil {
+			return "", config.Profile{}, false, fmt.Errorf("list voices: %w", err)
+		}
+		if !voiceExists(voice, voices) {
+			return "", config.Profile{}, false, fmt.Errorf("voice '%s' is not available for language '%s'. Run 'ttscli voices --lang %s' to see available voices", voice, checkLang, checkLang)
+		}
+	}
+
+	if _, err := appCfg.AddProfile(profile); err != nil {
+		return "", config.Profile{}, false, err
+	}
+	if err := saveConfig(appCfg); err != nil {
+		return "", config.Profile{}, false, fmt.Errorf("save config: %w", err)
+	}
+	return profileKey, profile, appCfg.IsActive(profile), nil
 }
 
 // collectCreateCredentials merges --api-key and --credential flags and checks
@@ -208,23 +239,16 @@ func runProfileDelete(cfg cli.Config, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	wasActive := appCfg.ActiveKey() == profileKey
 
-	if _, exists := appCfg.Profiles[profileKey]; !exists {
-		return fmt.Errorf("profile %q not found. Run 'ttscli profile list' to see available profiles", profileKey)
+	if err := appCfg.DeleteProfile(profileKey); err != nil {
+		return err
 	}
 
-	delete(appCfg.Profiles, profileKey)
-
-	if appCfg.ActiveProvider+":"+appCfg.ActiveProfile == profileKey {
-		appCfg.ActiveProvider = ""
-		appCfg.ActiveProfile = ""
-		for key, profile := range appCfg.Profiles {
-			appCfg.ActiveProvider = profile.Provider
-			appCfg.ActiveProfile = profile.Name
-			fmt.Fprintf(stdout, "Switched active profile to: %s\n", key)
-			break
-		}
-		if appCfg.ActiveProvider == "" {
+	if wasActive {
+		if newKey := appCfg.ActiveKey(); newKey != "" {
+			fmt.Fprintf(stdout, "Switched active profile to: %s\n", newKey)
+		} else {
 			fmt.Fprintln(stdout, "No active profile set. Use 'ttscli profile use' to set one.")
 		}
 	}
@@ -243,23 +267,15 @@ func runProfileUse(cfg cli.Config, stdout io.Writer) error {
 		return fmt.Errorf("load config: %w", err)
 	}
 
-	profileKey, provider, name, err := config.ParseProfileKey(cfg.Profile)
-	if err != nil {
+	if err := appCfg.SetActive(cfg.Profile); err != nil {
 		return err
 	}
-
-	if _, exists := appCfg.Profiles[profileKey]; !exists {
-		return fmt.Errorf("profile %q not found. Run 'ttscli profile list' to see available profiles", profileKey)
-	}
-
-	appCfg.ActiveProvider = provider
-	appCfg.ActiveProfile = name
 
 	if err := saveConfig(appCfg); err != nil {
 		return fmt.Errorf("save config: %w", err)
 	}
 
-	fmt.Fprintf(stdout, "✓ Active profile set to: %s\n", profileKey)
+	fmt.Fprintf(stdout, "✓ Active profile set to: %s\n", cfg.Profile)
 	fmt.Fprintln(stdout)
 	fmt.Fprintln(stdout, "You can now use TTS commands without specifying --profile:")
 	fmt.Fprintln(stdout, "  ttscli speak --text \"Hello world\"")
@@ -273,14 +289,9 @@ func runProfileSet(cfg cli.Config, stdout io.Writer) error {
 		return fmt.Errorf("load config: %w", err)
 	}
 
-	profileKey, _, _, err := config.ParseProfileKey(cfg.Profile)
+	profile, err := appCfg.Lookup(cfg.Profile)
 	if err != nil {
 		return err
-	}
-
-	profile, exists := appCfg.Profiles[profileKey]
-	if !exists {
-		return fmt.Errorf("profile %q not found. Run 'ttscli profile list' to see available profiles", profileKey)
 	}
 
 	if profile.Defaults == nil {
@@ -294,12 +305,12 @@ func runProfileSet(cfg cli.Config, stdout io.Writer) error {
 		profile.Defaults["lang"] = cfg.DefaultLang
 	}
 
-	appCfg.Profiles[profileKey] = profile
+	appCfg.Profiles[cfg.Profile] = profile
 	if err := saveConfig(appCfg); err != nil {
 		return fmt.Errorf("save config: %w", err)
 	}
 
-	fmt.Fprintf(stdout, "✓ Profile updated: %s\n", profileKey)
+	fmt.Fprintf(stdout, "✓ Profile updated: %s\n", cfg.Profile)
 	if cfg.DefaultVoice != "" {
 		fmt.Fprintf(stdout, "  Default voice → %s\n", cfg.DefaultVoice)
 	}
@@ -317,24 +328,19 @@ func runProfileGet(cfg cli.Config, stdout io.Writer) error {
 		return fmt.Errorf("load config: %w", err)
 	}
 
-	profileKey, _, _, err := config.ParseProfileKey(cfg.Profile)
+	profile, err := appCfg.Lookup(cfg.Profile)
 	if err != nil {
 		return err
 	}
 
-	profile, exists := appCfg.Profiles[profileKey]
-	if !exists {
-		return fmt.Errorf("profile %q not found. Run 'ttscli profile list' to see available profiles", profileKey)
-	}
-
 	isActive := ""
-	if profile.Provider == appCfg.ActiveProvider && profile.Name == appCfg.ActiveProfile {
+	if appCfg.IsActive(profile) {
 		isActive = " (active)"
 	}
 
 	fmt.Fprintln(stdout, "Profile Details")
 	fmt.Fprintln(stdout, "───────────────")
-	fmt.Fprintf(stdout, "Profile Key:   %s%s\n", profileKey, isActive)
+	fmt.Fprintf(stdout, "Profile Key:   %s%s\n", cfg.Profile, isActive)
 	fmt.Fprintf(stdout, "Provider:      %s\n", profile.Provider)
 	fmt.Fprintf(stdout, "Name:          %s\n", profile.Name)
 	for _, line := range credentialLines(profile) {
@@ -352,8 +358,8 @@ func runProfileGet(cfg cli.Config, stdout io.Writer) error {
 	}
 	fmt.Fprintln(stdout)
 	fmt.Fprintln(stdout, "Usage:")
-	fmt.Fprintf(stdout, "  ttscli speak --text \"Hello\" --profile %s\n", profileKey)
-	fmt.Fprintf(stdout, "  ttscli say --text \"Hello\" --profile %s\n", profileKey)
-	fmt.Fprintf(stdout, "  ttscli save --text \"Hello\" --out speech.mp3 --profile %s\n", profileKey)
+	fmt.Fprintf(stdout, "  ttscli speak --text \"Hello\" --profile %s\n", cfg.Profile)
+	fmt.Fprintf(stdout, "  ttscli say --text \"Hello\" --profile %s\n", cfg.Profile)
+	fmt.Fprintf(stdout, "  ttscli save --text \"Hello\" --out speech.mp3 --profile %s\n", cfg.Profile)
 	return nil
 }

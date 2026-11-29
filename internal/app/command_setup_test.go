@@ -183,3 +183,42 @@ func TestRunSetupCommandSoundCheck(t *testing.T) {
 		t.Error("expected playAudio to be called for sound check")
 	}
 }
+
+func TestRunSetupCommandKeepsExistingActive(t *testing.T) {
+	reset := stubAppDeps()
+	defer reset()
+
+	// stubAppDeps config has gcp:default active.
+	var saved config.Config
+	saveConfig = func(cfg config.Config) error { saved = cfg; return nil }
+	newProvider = func(profile config.Profile) (tts.Provider, error) {
+		return &fakeTTSClient{
+			listVoicesFn: func(ctx context.Context, lang string) ([]tts.Voice, error) {
+				return []tts.Voice{{Name: "en-US-Neural2-F"}}, nil
+			},
+			synthesizeFn: func(ctx context.Context, req tts.SynthRequest) ([]byte, error) {
+				return nil, nil
+			},
+		}, nil
+	}
+	readPassword = func() ([]byte, error) { return []byte("my-api-key"), nil }
+	// profile name "work", default lang (enter), default voice (enter), no sound check
+	setupInput = strings.NewReader("work\n\n\nn\n")
+
+	var stdout bytes.Buffer
+	if err := runSetupCommand(&stdout, &bytes.Buffer{}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !strings.Contains(stdout.String(), "Created profile: gcp:work") {
+		t.Errorf("expected profile creation message, got: %q", stdout.String())
+	}
+	if saved.ActiveProvider != "gcp" || saved.ActiveProfile != "default" {
+		t.Errorf("expected active profile to stay gcp:default, got %s:%s", saved.ActiveProvider, saved.ActiveProfile)
+	}
+	if _, ok := saved.Profiles["gcp:work"]; !ok {
+		t.Error("expected gcp:work to be added to saved config")
+	}
+	if strings.Contains(stdout.String(), "Status:    Active") {
+		t.Errorf("expected no active status for the non-active new profile, got: %q", stdout.String())
+	}
+}

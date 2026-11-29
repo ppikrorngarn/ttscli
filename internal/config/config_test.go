@@ -521,3 +521,281 @@ func TestGetProfileNotFound(t *testing.T) {
 		t.Fatal("expected error for missing profile")
 	}
 }
+
+// Config profile-method tests
+
+func TestActiveKey(t *testing.T) {
+	tests := []struct {
+		name     string
+		provider string
+		profile  string
+		want     string
+	}{
+		{name: "both set", provider: "gcp", profile: "default", want: "gcp:default"},
+		{name: "provider missing", profile: "default", want: ""},
+		{name: "profile missing", provider: "gcp", want: ""},
+		{name: "neither set", want: ""},
+	}
+	for _, tt := range tests {
+		cfg := Config{ActiveProvider: tt.provider, ActiveProfile: tt.profile}
+		if got := cfg.ActiveKey(); got != tt.want {
+			t.Errorf("%s: ActiveKey() = %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestIsActive(t *testing.T) {
+	cfg := Config{
+		ActiveProvider: "gcp",
+		ActiveProfile:  "default",
+		Profiles: map[string]Profile{
+			"gcp:default": {Provider: "gcp", Name: "default"},
+			"gcp:work":    {Provider: "gcp", Name: "work"},
+		},
+	}
+	if !cfg.IsActive(cfg.Profiles["gcp:default"]) {
+		t.Error("expected the active profile to be reported active")
+	}
+	if cfg.IsActive(cfg.Profiles["gcp:work"]) {
+		t.Error("expected a different profile to be reported inactive")
+	}
+	if cfg.IsActive(Profile{Provider: "azure", Name: "default"}) {
+		t.Error("expected a different provider with the same name to be inactive")
+	}
+	if (Config{}).IsActive(Profile{}) {
+		t.Error("expected no active profile to match nothing")
+	}
+}
+
+func TestLookupFound(t *testing.T) {
+	cfg := Config{
+		Profiles: map[string]Profile{
+			"gcp:default": {Provider: "gcp", Name: "default"},
+		},
+	}
+	profile, err := cfg.Lookup("gcp:default")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if profile.Provider != "gcp" || profile.Name != "default" {
+		t.Errorf("unexpected profile: %+v", profile)
+	}
+}
+
+func TestLookupNotFound(t *testing.T) {
+	cfg := Config{Profiles: map[string]Profile{}}
+	_, err := cfg.Lookup("gcp:nonexistent")
+	want := `profile "gcp:nonexistent" not found. Run 'ttscli profile list' to see available profiles`
+	if err == nil || err.Error() != want {
+		t.Fatalf("expected %q, got: %v", want, err)
+	}
+}
+
+func TestLookupInvalidKey(t *testing.T) {
+	cfg := Config{Profiles: map[string]Profile{}}
+	for _, raw := range []string{"", "gcp", "gcp:"} {
+		_, err := cfg.Lookup(raw)
+		if err == nil || !strings.Contains(err.Error(), "invalid profile key") {
+			t.Fatalf("expected invalid profile key error for %q, got: %v", raw, err)
+		}
+	}
+}
+
+func TestAddProfileSetsActiveWhenNone(t *testing.T) {
+	cfg := Config{Profiles: map[string]Profile{}}
+	key, err := cfg.AddProfile(Profile{Provider: "gcp", Name: "work"})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if key != "gcp:work" {
+		t.Errorf("expected key gcp:work, got %q", key)
+	}
+	if _, ok := cfg.Profiles["gcp:work"]; !ok {
+		t.Error("expected profile to be stored under gcp:work")
+	}
+	if cfg.ActiveProvider != "gcp" || cfg.ActiveProfile != "work" {
+		t.Errorf("expected first profile to become active, got %s:%s", cfg.ActiveProvider, cfg.ActiveProfile)
+	}
+}
+
+func TestAddProfileKeepsExistingActive(t *testing.T) {
+	cfg := Config{
+		ActiveProvider: "gcp",
+		ActiveProfile:  "default",
+		Profiles: map[string]Profile{
+			"gcp:default": {Provider: "gcp", Name: "default"},
+		},
+	}
+	if _, err := cfg.AddProfile(Profile{Provider: "gcp", Name: "work"}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.ActiveProvider != "gcp" || cfg.ActiveProfile != "default" {
+		t.Errorf("expected active profile to stay gcp:default, got %s:%s", cfg.ActiveProvider, cfg.ActiveProfile)
+	}
+}
+
+func TestAddProfileNormalizesAndInitializesMap(t *testing.T) {
+	var cfg Config
+	key, err := cfg.AddProfile(Profile{Provider: " gcp ", Name: " work "})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if key != "gcp:work" {
+		t.Errorf("expected normalized key gcp:work, got %q", key)
+	}
+	stored := cfg.Profiles["gcp:work"]
+	if stored.Provider != "gcp" || stored.Name != "work" {
+		t.Errorf("expected normalized stored profile, got %+v", stored)
+	}
+}
+
+func TestAddProfileRejectsDuplicate(t *testing.T) {
+	cfg := Config{
+		Profiles: map[string]Profile{
+			"gcp:default": {Provider: "gcp", Name: "default"},
+		},
+	}
+	_, err := cfg.AddProfile(Profile{Provider: "gcp", Name: "default"})
+	if err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Fatalf("expected already exists error, got: %v", err)
+	}
+}
+
+func TestAddProfileRejectsInvalidProfile(t *testing.T) {
+	tests := []struct {
+		provider string
+		name     string
+		want     string
+	}{
+		{provider: "", name: "work", want: "provider is required"},
+		{provider: "gcp", name: "", want: "profile name is required"},
+		{provider: "gc:p", name: "work", want: "invalid provider"},
+		{provider: "gcp", name: "wo:rk", want: "invalid profile name"},
+	}
+	for _, tt := range tests {
+		var cfg Config
+		_, err := cfg.AddProfile(Profile{Provider: tt.provider, Name: tt.name})
+		if err == nil || !strings.Contains(err.Error(), tt.want) {
+			t.Fatalf("expected %q error for provider=%q name=%q, got: %v", tt.want, tt.provider, tt.name, err)
+		}
+	}
+}
+
+func TestDeleteProfileRemoves(t *testing.T) {
+	cfg := Config{
+		Profiles: map[string]Profile{
+			"gcp:default": {Provider: "gcp", Name: "default"},
+			"gcp:work":    {Provider: "gcp", Name: "work"},
+		},
+	}
+	if err := cfg.DeleteProfile("gcp:work"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if _, ok := cfg.Profiles["gcp:work"]; ok {
+		t.Error("expected gcp:work to be removed")
+	}
+	if _, ok := cfg.Profiles["gcp:default"]; !ok {
+		t.Error("expected gcp:default to remain")
+	}
+}
+
+func TestDeleteProfileInvalidKey(t *testing.T) {
+	cfg := Config{Profiles: map[string]Profile{}}
+	err := cfg.DeleteProfile("gcp")
+	if err == nil || !strings.Contains(err.Error(), "invalid profile key") {
+		t.Fatalf("expected invalid profile key error, got: %v", err)
+	}
+}
+
+func TestDeleteProfileNotFound(t *testing.T) {
+	cfg := Config{Profiles: map[string]Profile{}}
+	err := cfg.DeleteProfile("gcp:nonexistent")
+	want := `profile "gcp:nonexistent" not found. Run 'ttscli profile list' to see available profiles`
+	if err == nil || err.Error() != want {
+		t.Fatalf("expected %q, got: %v", want, err)
+	}
+}
+
+func TestDeleteProfileActivePromotesRemaining(t *testing.T) {
+	cfg := Config{
+		ActiveProvider: "gcp",
+		ActiveProfile:  "default",
+		Profiles: map[string]Profile{
+			"gcp:default": {Provider: "gcp", Name: "default"},
+			"gcp:work":    {Provider: "gcp", Name: "work"},
+		},
+	}
+	if err := cfg.DeleteProfile("gcp:default"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.ActiveKey() != "gcp:work" {
+		t.Errorf("expected active profile promoted to gcp:work, got %q", cfg.ActiveKey())
+	}
+}
+
+func TestDeleteProfileLastActiveClears(t *testing.T) {
+	cfg := Config{
+		ActiveProvider: "gcp",
+		ActiveProfile:  "default",
+		Profiles: map[string]Profile{
+			"gcp:default": {Provider: "gcp", Name: "default"},
+		},
+	}
+	if err := cfg.DeleteProfile("gcp:default"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.ActiveKey() != "" {
+		t.Errorf("expected active profile cleared, got %q", cfg.ActiveKey())
+	}
+}
+
+func TestDeleteProfileInactiveKeepsActive(t *testing.T) {
+	cfg := Config{
+		ActiveProvider: "gcp",
+		ActiveProfile:  "default",
+		Profiles: map[string]Profile{
+			"gcp:default": {Provider: "gcp", Name: "default"},
+			"gcp:work":    {Provider: "gcp", Name: "work"},
+		},
+	}
+	if err := cfg.DeleteProfile("gcp:work"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.ActiveKey() != "gcp:default" {
+		t.Errorf("expected active profile unchanged, got %q", cfg.ActiveKey())
+	}
+}
+
+func TestSetActive(t *testing.T) {
+	cfg := Config{
+		ActiveProvider: "gcp",
+		ActiveProfile:  "default",
+		Profiles: map[string]Profile{
+			"gcp:default": {Provider: "gcp", Name: "default"},
+			"gcp:work":    {Provider: "gcp", Name: "work"},
+		},
+	}
+	if err := cfg.SetActive("gcp:work"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.ActiveProvider != "gcp" || cfg.ActiveProfile != "work" {
+		t.Errorf("expected active profile gcp:work, got %s:%s", cfg.ActiveProvider, cfg.ActiveProfile)
+	}
+}
+
+func TestSetActiveNotFound(t *testing.T) {
+	cfg := Config{Profiles: map[string]Profile{}}
+	err := cfg.SetActive("gcp:nonexistent")
+	want := `profile "gcp:nonexistent" not found. Run 'ttscli profile list' to see available profiles`
+	if err == nil || err.Error() != want {
+		t.Fatalf("expected %q, got: %v", want, err)
+	}
+}
+
+func TestSetActiveInvalidKey(t *testing.T) {
+	cfg := Config{Profiles: map[string]Profile{}}
+	err := cfg.SetActive("invalid-format")
+	if err == nil || !strings.Contains(err.Error(), "invalid profile key") {
+		t.Fatalf("expected invalid profile key error, got: %v", err)
+	}
+}

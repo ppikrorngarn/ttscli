@@ -58,8 +58,8 @@ func runDoctorCommand(stdout io.Writer) error {
 			detail: fmt.Sprintf("%d profile(s) configured", len(appCfg.Profiles)),
 		})
 
-		activeProfileKey := appCfg.ActiveProvider + ":" + appCfg.ActiveProfile
-		if appCfg.ActiveProvider == "" || appCfg.ActiveProfile == "" {
+		activeProfileKey := appCfg.ActiveKey()
+		if activeProfileKey == "" {
 			checks = append(checks, doctorCheck{
 				name:   "Active profile",
 				ok:     false,
