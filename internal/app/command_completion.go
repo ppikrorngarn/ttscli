@@ -51,11 +51,14 @@ _ttscli_completion() {
       ;;
     profile)
       if [[ ${cword} -eq 2 ]]; then
-        COMPREPLY=( $(compgen -W "list create delete use get" -- "${cur}") )
+        COMPREPLY=( $(compgen -W "list create delete use get set" -- "${cur}") )
       else
         case "${words[2]}" in
           create)
             COMPREPLY=( $(compgen -W "--provider -P --name -n --api-key -k --credential -c --voice -v" -- "${cur}") )
+            ;;
+          set)
+            COMPREPLY=( $(compgen -W "--voice -v --lang -l" -- "${cur}") )
             ;;
         esac
       fi
@@ -71,7 +74,7 @@ func zshCompletionScript() string {
 	return `#compdef ttscli
 
 _ttscli() {
-  local -a speak_flags save_flags voices_flags profile_create_flags
+  local -a speak_flags save_flags voices_flags profile_create_flags profile_set_flags
   speak_flags=(
     '-t[Text to convert to speech]:text:'
     '--text[Text to convert to speech]:text:'
@@ -115,6 +118,12 @@ _ttscli() {
     '-v[Default voice]:voice:'
     '--voice[Default voice]:voice:'
   )
+  profile_set_flags=(
+    '-v[Default voice]:voice:'
+    '--voice[Default voice]:voice:'
+    '-l[Language code]:lang:'
+    '--lang[Language code]:lang:'
+  )
 
   if (( CURRENT == 2 )); then
     _describe 'command' \
@@ -146,11 +155,14 @@ _ttscli() {
       ;;
     profile)
       if (( CURRENT == 3 )); then
-        _values 'subcommand' list create delete use get
+        _values 'subcommand' list create delete use get set
       else
         case "$words[3]" in
           create)
             _arguments -s $profile_create_flags
+            ;;
+          set)
+            _arguments -s $profile_set_flags
             ;;
         esac
       fi
@@ -178,17 +190,21 @@ complete -c ttscli -f -n "__fish_seen_subcommand_from completion" -a bash
 complete -c ttscli -f -n "__fish_seen_subcommand_from completion" -a zsh
 complete -c ttscli -f -n "__fish_seen_subcommand_from completion" -a fish
 
-complete -c ttscli -f -n "__fish_seen_subcommand_from profile; and not __fish_seen_subcommand_from list create delete use get" -a list -d "List all profiles"
-complete -c ttscli -f -n "__fish_seen_subcommand_from profile; and not __fish_seen_subcommand_from list create delete use get" -a create -d "Create a new profile"
-complete -c ttscli -f -n "__fish_seen_subcommand_from profile; and not __fish_seen_subcommand_from list create delete use get" -a delete -d "Delete a profile"
-complete -c ttscli -f -n "__fish_seen_subcommand_from profile; and not __fish_seen_subcommand_from list create delete use get" -a use -d "Set active profile"
-complete -c ttscli -f -n "__fish_seen_subcommand_from profile; and not __fish_seen_subcommand_from list create delete use get" -a get -d "Show profile details"
+complete -c ttscli -f -n "__fish_seen_subcommand_from profile; and not __fish_seen_subcommand_from list create delete use get set" -a list -d "List all profiles"
+complete -c ttscli -f -n "__fish_seen_subcommand_from profile; and not __fish_seen_subcommand_from list create delete use get set" -a create -d "Create a new profile"
+complete -c ttscli -f -n "__fish_seen_subcommand_from profile; and not __fish_seen_subcommand_from list create delete use get set" -a delete -d "Delete a profile"
+complete -c ttscli -f -n "__fish_seen_subcommand_from profile; and not __fish_seen_subcommand_from list create delete use get set" -a use -d "Set active profile"
+complete -c ttscli -f -n "__fish_seen_subcommand_from profile; and not __fish_seen_subcommand_from list create delete use get set" -a get -d "Show profile details"
+complete -c ttscli -f -n "__fish_seen_subcommand_from profile; and not __fish_seen_subcommand_from list create delete use get set" -a set -d "Update profile defaults"
 
 complete -c ttscli -f -n "__fish_seen_subcommand_from create" -l provider -s P -d "Provider name"
 complete -c ttscli -f -n "__fish_seen_subcommand_from create" -l name -s n -d "Profile name"
 complete -c ttscli -f -n "__fish_seen_subcommand_from create" -l api-key -s k -d "API key"
 complete -c ttscli -f -n "__fish_seen_subcommand_from create" -l credential -s c -d "Provider credential key=value"
 complete -c ttscli -f -n "__fish_seen_subcommand_from create" -l voice -s v -d "Default voice"
+
+complete -c ttscli -f -n "__fish_seen_subcommand_from set" -l voice -s v -d "Default voice"
+complete -c ttscli -f -n "__fish_seen_subcommand_from set" -l lang -s l -d "Default language"
 
 complete -c ttscli -f -n "__fish_seen_subcommand_from speak say" -l text -s t -d "Text to convert to speech"
 complete -c ttscli -f -n "__fish_seen_subcommand_from speak say" -l lang -s l -d "Language code"
