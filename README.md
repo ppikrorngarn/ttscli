@@ -71,6 +71,10 @@ This tool allows you to easily synthesize speech, save it to an MP3 file, or pla
    ```bash
    ttscli --version
    ```
+   `go install` builds do not pass ldflags, so `--version` falls back to the
+   module version and VCS commit/timestamp embedded by the Go toolchain
+   (e.g. `version=v1.2.3`). Pre-built release binaries and `make build` report
+   the metadata injected via ldflags instead.
 
 2. **Or download a pre-built binary from GitHub Releases:**
 
@@ -468,7 +472,8 @@ Module path: `github.com/ppikrorngarn/ttscli`
 The codebase is organized into a thin `cmd/` entry point and focused `internal/` packages:
 
 ```
-cmd/ttscli/          Binary entry point. Injects version/commit/date via ldflags at build time.
+cmd/ttscli/          Binary entry point. Injects version/commit/date via ldflags at build time;
+                     falls back to Go's embedded build info for `go install` builds.
 internal/cli/        Argument parsing. Owns the Command value (per-command option structs such as
                      SpeechOpts and ProfileCreateOpts), all mode/subcommand constants, and the
                      UsageError type that marks usage (vs runtime) failures.

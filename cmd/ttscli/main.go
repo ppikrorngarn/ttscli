@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime/debug"
 	"strings"
 
 	"github.com/ppikrorngarn/ttscli/internal/app"
@@ -13,6 +14,8 @@ import (
 )
 
 var runApp = app.Run
+
+var readBuildInfo = debug.ReadBuildInfo
 
 // Build metadata injected at link time via ldflags.
 // Values default to "dev"/"none"/"unknown" for local builds.
@@ -22,13 +25,40 @@ var (
 	date    = "unknown"
 )
 
+// buildVersion returns the build metadata, falling back to the module build
+// info embedded by the Go toolchain (e.g. for "go install ...@latest", which
+// does not pass ldflags).
+func buildVersion() (v, c, d string) {
+	v, c, d = version, commit, date
+	if v != "dev" {
+		return v, c, d
+	}
+	info, ok := readBuildInfo()
+	if !ok {
+		return v, c, d
+	}
+	if info.Main.Version != "" && info.Main.Version != "(devel)" {
+		v = info.Main.Version
+	}
+	for _, setting := range info.Settings {
+		switch setting.Key {
+		case "vcs.revision":
+			c = setting.Value
+		case "vcs.time":
+			d = setting.Value
+		}
+	}
+	return v, c, d
+}
+
 func main() {
 	os.Exit(runMain(os.Args[1:], os.Stdout, os.Stderr))
 }
 
 func runMain(args []string, stdout, stderr io.Writer) int {
 	if hasVersionFlag(args) {
-		fmt.Fprintf(stdout, "ttscli version=%s commit=%s date=%s\n", version, commit, date)
+		v, c, d := buildVersion()
+		fmt.Fprintf(stdout, "ttscli version=%s commit=%s date=%s\n", v, c, d)
 		return 0
 	}
 

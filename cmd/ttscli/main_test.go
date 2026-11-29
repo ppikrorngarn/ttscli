@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"testing"
@@ -190,6 +191,135 @@ func TestRunMainVersionAsFlagValue(t *testing.T) {
 	}
 }
 
+func TestRunMainVersionFallsBackToBuildInfo(t *testing.T) {
+	reset := stubMainDeps()
+	defer reset()
+
+	version = "dev"
+	commit = "none"
+	date = "unknown"
+	readBuildInfo = func() (*debug.BuildInfo, bool) {
+		return &debug.BuildInfo{
+			Main: debug.Module{Version: "v1.4.2"},
+			Settings: []debug.BuildSetting{
+				{Key: "vcs.revision", Value: "deadbeef"},
+				{Key: "vcs.time", Value: "2026-05-01T12:00:00Z"},
+			},
+		}, true
+	}
+
+	var stdout bytes.Buffer
+	code := runMain([]string{"--version"}, &stdout, &bytes.Buffer{})
+	if code != 0 {
+		t.Fatalf("expected exit code 0, got %d", code)
+	}
+	out := stdout.String()
+	for _, want := range []string{"version=v1.4.2", "commit=deadbeef", "date=2026-05-01T12:00:00Z"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("expected %q in version output, got %q", want, out)
+		}
+	}
+}
+
+func TestBuildVersion(t *testing.T) {
+	tests := []struct {
+		name        string
+		version     string
+		commit      string
+		date        string
+		info        *debug.BuildInfo
+		ok          bool
+		wantVersion string
+		wantCommit  string
+		wantDate    string
+	}{
+		{
+			name:        "ldflags win over build info",
+			version:     "1.2.3",
+			commit:      "abc1234",
+			date:        "2026-04-12T00:00:00Z",
+			info:        &debug.BuildInfo{Main: debug.Module{Version: "v9.9.9"}},
+			ok:          true,
+			wantVersion: "1.2.3",
+			wantCommit:  "abc1234",
+			wantDate:    "2026-04-12T00:00:00Z",
+		},
+		{
+			name:        "no build info available",
+			version:     "dev",
+			commit:      "none",
+			date:        "unknown",
+			ok:          false,
+			wantVersion: "dev",
+			wantCommit:  "none",
+			wantDate:    "unknown",
+		},
+		{
+			name:    "go install version and vcs settings",
+			version: "dev",
+			commit:  "none",
+			date:    "unknown",
+			info: &debug.BuildInfo{
+				Main: debug.Module{Version: "v1.4.2"},
+				Settings: []debug.BuildSetting{
+					{Key: "vcs.revision", Value: "deadbeef"},
+					{Key: "vcs.time", Value: "2026-05-01T12:00:00Z"},
+				},
+			},
+			ok:          true,
+			wantVersion: "v1.4.2",
+			wantCommit:  "deadbeef",
+			wantDate:    "2026-05-01T12:00:00Z",
+		},
+		{
+			name:        "local devel build keeps defaults",
+			version:     "dev",
+			commit:      "none",
+			date:        "unknown",
+			info:        &debug.BuildInfo{Main: debug.Module{Version: "(devel)"}},
+			ok:          true,
+			wantVersion: "dev",
+			wantCommit:  "none",
+			wantDate:    "unknown",
+		},
+		{
+			name:    "vcs settings without module version",
+			version: "dev",
+			commit:  "none",
+			date:    "unknown",
+			info: &debug.BuildInfo{
+				Settings: []debug.BuildSetting{
+					{Key: "vcs.revision", Value: "deadbeef"},
+					{Key: "vcs.time", Value: "2026-05-01T12:00:00Z"},
+					{Key: "vcs.modified", Value: "true"},
+				},
+			},
+			ok:          true,
+			wantVersion: "dev",
+			wantCommit:  "deadbeef",
+			wantDate:    "2026-05-01T12:00:00Z",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			reset := stubMainDeps()
+			defer reset()
+
+			version = tt.version
+			commit = tt.commit
+			date = tt.date
+			readBuildInfo = func() (*debug.BuildInfo, bool) { return tt.info, tt.ok }
+
+			v, c, d := buildVersion()
+			if v != tt.wantVersion || c != tt.wantCommit || d != tt.wantDate {
+				t.Fatalf("buildVersion()=(%q, %q, %q), want (%q, %q, %q)",
+					v, c, d, tt.wantVersion, tt.wantCommit, tt.wantDate)
+			}
+		})
+	}
+}
+
 func TestHasVersionFlag(t *testing.T) {
 	tests := []struct {
 		name string
@@ -217,11 +347,13 @@ func TestHasVersionFlag(t *testing.T) {
 
 func stubMainDeps() func() {
 	oldRunApp := runApp
+	oldReadBuildInfo := readBuildInfo
 	oldVersion := version
 	oldCommit := commit
 	oldDate := date
 	return func() {
 		runApp = oldRunApp
+		readBuildInfo = oldReadBuildInfo
 		version = oldVersion
 		commit = oldCommit
 		date = oldDate
