@@ -15,17 +15,17 @@ import (
 // voice (only while the resolved language is the one that voice was saved
 // for), then the provider spec's default voice for the resolved language. A
 // zero Spec (provider unknown to the registry) skips that last step.
-func resolveProfileDefaults(cfg cli.Config, profile config.Profile, spec tts.Spec) cli.Config {
-	if !cfg.HasLangFlag && profile.Defaults["lang"] != "" {
-		cfg.Lang = profile.Defaults["lang"]
+func resolveProfileDefaults(opts cli.SpeechOpts, profile config.Profile, spec tts.Spec) cli.SpeechOpts {
+	if !opts.HasLangFlag && profile.Defaults["lang"] != "" {
+		opts.Lang = profile.Defaults["lang"]
 	}
-	if !cfg.HasVoiceFlag && profile.Defaults["voice"] != "" && profileVoiceMatchesLang(profile, cfg.Lang) {
-		cfg.Voice = profile.Defaults["voice"]
+	if !opts.HasVoiceFlag && profile.Defaults["voice"] != "" && profileVoiceMatchesLang(profile, opts.Lang) {
+		opts.Voice = profile.Defaults["voice"]
 	}
-	if cfg.Voice == "" {
-		cfg.Voice = spec.DefaultVoiceFor(cfg.Lang)
+	if opts.Voice == "" {
+		opts.Voice = spec.DefaultVoiceFor(opts.Lang)
 	}
-	return cfg
+	return opts
 }
 
 // profileVoiceMatchesLang reports whether the profile's default voice may be

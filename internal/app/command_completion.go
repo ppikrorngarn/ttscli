@@ -7,9 +7,9 @@ import (
 	"github.com/ppikrorngarn/ttscli/internal/cli"
 )
 
-func runCompletionCommand(cfg cli.Config, stdout io.Writer) error {
+func runCompletionCommand(opts cli.CompletionOpts, stdout io.Writer) error {
 	var script string
-	switch cfg.CompletionShell {
+	switch opts.Shell {
 	case "bash":
 		script = bashCompletionScript()
 	case "zsh":
@@ -17,7 +17,7 @@ func runCompletionCommand(cfg cli.Config, stdout io.Writer) error {
 	case "fish":
 		script = fishCompletionScript()
 	default:
-		return fmt.Errorf("unsupported shell %q (supported: bash, zsh, fish)", cfg.CompletionShell)
+		return fmt.Errorf("unsupported shell %q (supported: bash, zsh, fish)", opts.Shell)
 	}
 	fmt.Fprint(stdout, script)
 	return nil

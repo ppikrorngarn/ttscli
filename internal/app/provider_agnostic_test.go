@@ -181,7 +181,7 @@ func TestRunProfileCreateSecondProviderWithCredentialFlags(t *testing.T) {
 	}
 
 	var stdout bytes.Buffer
-	cfg := cli.Config{Provider: "fake", ProfileName: "work", Credentials: map[string]string{"token": "tok-1234", "region": "eastus"}}
+	cfg := cli.ProfileCreateOpts{Provider: "fake", Name: "work", Credentials: map[string]string{"token": "tok-1234", "region": "eastus"}}
 	if err := runProfileCreate(cfg, &stdout); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -203,7 +203,7 @@ func TestRunProfileCreateMissingDeclaredCredential(t *testing.T) {
 	stubFakeProvider()
 	lookupEnv = func(string) string { return "" }
 
-	cfg := cli.Config{Provider: "fake", ProfileName: "work", Credentials: map[string]string{"token": "tok-1234"}}
+	cfg := cli.ProfileCreateOpts{Provider: "fake", Name: "work", Credentials: map[string]string{"token": "tok-1234"}}
 	err := runProfileCreate(cfg, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "--credential region=VALUE is required") || !strings.Contains(err.Error(), "Pick a region") {
 		t.Fatalf("expected missing region error with help, got: %v", err)
@@ -229,7 +229,7 @@ func TestRunProfileCreateCredentialsFromEnv(t *testing.T) {
 	}
 
 	var stdout bytes.Buffer
-	cfg := cli.Config{Provider: "fake", ProfileName: "work"}
+	cfg := cli.ProfileCreateOpts{Provider: "fake", Name: "work"}
 	if err := runProfileCreate(cfg, &stdout); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -258,7 +258,7 @@ func TestRunProfileCreateFlagsWinOverEnv(t *testing.T) {
 		return fakeSpec.New(nil, nil)
 	}
 
-	cfg := cli.Config{Provider: "fake", ProfileName: "work", Credentials: map[string]string{"token": "tok-flag"}}
+	cfg := cli.ProfileCreateOpts{Provider: "fake", Name: "work", Credentials: map[string]string{"token": "tok-flag"}}
 	if err := runProfileCreate(cfg, &bytes.Buffer{}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -277,7 +277,7 @@ func TestRunProfileCreateBlankEnvCredentialStillMissing(t *testing.T) {
 	env := map[string]string{"TTSCLI_CRED_TOKEN": "tok-env", "TTSCLI_CRED_REGION": "   "}
 	lookupEnv = func(key string) string { return env[key] }
 
-	cfg := cli.Config{Provider: "fake", ProfileName: "work"}
+	cfg := cli.ProfileCreateOpts{Provider: "fake", Name: "work"}
 	err := runProfileCreate(cfg, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "--credential region=VALUE is required") {
 		t.Fatalf("expected missing region error for blank env value, got: %v", err)
@@ -288,7 +288,7 @@ func TestRunProfileCreateAPIKeyFlagConflict(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	cfg := cli.Config{Provider: "gcp", ProfileName: "work", APIKey: "a", Credentials: map[string]string{"apiKey": "b"}}
+	cfg := cli.ProfileCreateOpts{Provider: "gcp", Name: "work", APIKey: "a", Credentials: map[string]string{"apiKey": "b"}}
 	err := runProfileCreate(cfg, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "both as --api-key and --credential") {
 		t.Fatalf("expected conflict error, got: %v", err)
@@ -312,7 +312,7 @@ func TestRunProfileCreateAPIKeyViaCredentialFlag(t *testing.T) {
 		}, nil
 	}
 
-	cfg := cli.Config{Provider: "gcp", ProfileName: "work", Credentials: map[string]string{"apiKey": "via-flag"}}
+	cfg := cli.ProfileCreateOpts{Provider: "gcp", Name: "work", Credentials: map[string]string{"apiKey": "via-flag"}}
 	if err := runProfileCreate(cfg, &bytes.Buffer{}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -342,7 +342,7 @@ func TestRunProfileGetSecondProviderMasksOnlySecrets(t *testing.T) {
 	}
 
 	var stdout bytes.Buffer
-	if err := runProfileGet(cli.Config{Profile: "fake:work"}, &stdout); err != nil {
+	if err := runProfileGet("fake:work", &stdout); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	out := stdout.String()

@@ -19,8 +19,8 @@ func TestRunParseArgsError(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	parseArgs = func(args []string, stderr io.Writer) (cli.Config, error) {
-		return cli.Config{}, errors.New("parse failed")
+	parseArgs = func(args []string, stdout, stderr io.Writer) (cli.Command, error) {
+		return cli.Command{}, errors.New("parse failed")
 	}
 
 	err := Run([]string{"--bad-flag"}, &bytes.Buffer{}, &bytes.Buffer{})

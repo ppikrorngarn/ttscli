@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"flag"
 	"fmt"
 	"io"
@@ -47,26 +48,71 @@ var supportedCompletionShells = map[string]struct{}{
 	"fish": {},
 }
 
-type Config struct {
-	Mode              string
-	Text              string
-	SavePath          string
-	Play              bool
-	Lang              string
-	Voice             string
-	APIKey            string
-	CompletionShell   string
-	ListVoices        bool
-	HasVoiceFlag      bool
-	HasLangFlag       bool
-	DefaultSubcommand string
-	Profile           string
-	Provider          string
-	ProfileName       string
-	DefaultVoice      string
-	DefaultLang       string
+// Command is the parsed result of one invocation. Mode selects which of the
+// per-command option structs below is populated; the others stay zero. Whether
+// audio is played or saved follows from Mode (speak plays, save writes a file),
+// so there is no separate Play/ListVoices flag to keep in sync.
+type Command struct {
+	Mode       string
+	Speech     SpeechOpts     // speak, say
+	Save       SaveOpts       // save
+	Voices     VoicesOpts     // voices
+	Completion CompletionOpts // completion
+	Profile    ProfileOpts    // profile
+}
+
+// SpeechOpts holds the flags shared by speak/say and save.
+type SpeechOpts struct {
+	Text         string
+	Lang         string
+	Voice        string
+	Profile      string
+	HasVoiceFlag bool
+	HasLangFlag  bool
+}
+
+// SaveOpts is SpeechOpts plus the output path for the save command.
+type SaveOpts struct {
+	SpeechOpts
+	Out string
+}
+
+// VoicesOpts holds the flags for the voices command.
+type VoicesOpts struct {
+	Lang        string
+	Profile     string
+	HasLangFlag bool
+}
+
+// CompletionOpts holds the shell selected for the completion command.
+type CompletionOpts struct {
+	Shell string
+}
+
+// ProfileOpts holds the profile subcommand and its options. Subcommand selects
+// which of Create, Key or Set is populated: Create for "create", Key for
+// "delete"/"use"/"get"/"set", and Set for the defaults changed by "set".
+type ProfileOpts struct {
+	Subcommand string
+	Create     ProfileCreateOpts
+	Key        string
+	Set        ProfileSetOpts
+}
+
+// ProfileCreateOpts holds the flags for "profile create".
+type ProfileCreateOpts struct {
+	Provider string
+	Name     string
+	APIKey   string
+	Voice    string
 	// Credentials holds extra provider credentials passed as --credential key=value.
 	Credentials map[string]string
+}
+
+// ProfileSetOpts holds the default voice/language changed by "profile set".
+type ProfileSetOpts struct {
+	Voice string
+	Lang  string
 }
 
 // credentialFlag collects repeatable --credential key=value pairs into a map.
@@ -106,64 +152,73 @@ func (c credentialFlag) Set(raw string) error {
 	return nil
 }
 
-func ParseArgs(args []string, stderr io.Writer) (Config, error) {
+func ParseArgs(args []string, stdout, stderr io.Writer) (Command, error) {
 	if len(args) == 0 {
-		return Config{}, fmt.Errorf("no command provided. Run 'ttscli --help' for usage")
+		return Command{}, fmt.Errorf("no command provided. Run 'ttscli --help' for usage")
 	}
 
-	if args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
-		printHelp(stderr)
-		return Config{}, flag.ErrHelp
-	}
-
-	if len(args) > 0 && (args[0] == ModeSpeak || args[0] == ModeSayAlias) {
-		return parseSpeakCommand(args[1:], stderr)
-	}
-	if len(args) > 0 && args[0] == ModeSave {
-		return parseSaveCommand(args[1:], stderr)
-	}
-	if len(args) > 0 && args[0] == ModeVoices {
-		return parseVoicesCommand(args[1:], stderr)
-	}
-	if len(args) > 0 && args[0] == ModeSetup {
-		cfg := Config{Mode: ModeSetup}
-		if len(args) > 1 {
-			return cfg, fmt.Errorf("setup does not accept arguments: %s", strings.Join(args[1:], " "))
-		}
-		return cfg, nil
-	}
-	if len(args) > 0 && args[0] == ModeDoctor {
-		cfg := Config{Mode: ModeDoctor}
-		if len(args) > 1 {
-			return cfg, fmt.Errorf("doctor does not accept arguments: %s", strings.Join(args[1:], " "))
-		}
-		return cfg, nil
-	}
-	if len(args) > 0 && args[0] == ModeCompletion {
+	switch args[0] {
+	case "--help", "-h", "help":
+		printHelp(stdout)
+		return Command{}, flag.ErrHelp
+	case ModeSpeak, ModeSayAlias:
+		return parseSpeakCommand(args[1:], stdout, stderr)
+	case ModeSave:
+		return parseSaveCommand(args[1:], stdout, stderr)
+	case ModeVoices:
+		return parseVoicesCommand(args[1:], stdout, stderr)
+	case ModeSetup:
+		return parseNoArgCommand(ModeSetup, args[1:])
+	case ModeDoctor:
+		return parseNoArgCommand(ModeDoctor, args[1:])
+	case ModeCompletion:
 		return parseCompletionCommand(args[1:])
+	case ModeProfile:
+		return parseProfileCommand(args[1:], stdout, stderr)
+	default:
+		return Command{}, fmt.Errorf("unknown command %q. Run 'ttscli --help' for available commands", args[0])
 	}
-	if len(args) > 0 && args[0] == ModeProfile {
-		return parseProfileCommand(args[1:], stderr)
-	}
-
-	return Config{}, fmt.Errorf("unknown command %q. Run 'ttscli --help' for available commands", args[0])
 }
 
-func parseCompletionCommand(args []string) (Config, error) {
-	cfg := Config{Mode: ModeCompletion}
+// parseNoArgCommand handles commands that take no arguments (setup, doctor).
+func parseNoArgCommand(mode string, args []string) (Command, error) {
+	cmd := Command{Mode: mode}
+	if len(args) > 0 {
+		return cmd, fmt.Errorf("%s does not accept arguments: %s", mode, strings.Join(args, " "))
+	}
+	return cmd, nil
+}
+
+func parseCompletionCommand(args []string) (Command, error) {
+	cmd := Command{Mode: ModeCompletion}
 	if len(args) == 0 {
-		return cfg, fmt.Errorf("please specify a shell: bash, zsh, or fish")
+		return cmd, fmt.Errorf("please specify a shell: bash, zsh, or fish")
 	}
 	if len(args) > 1 {
-		return cfg, fmt.Errorf("too many arguments. Expected one shell: bash, zsh, or fish")
+		return cmd, fmt.Errorf("too many arguments. Expected one shell: bash, zsh, or fish")
 	}
 
 	shell := strings.ToLower(strings.TrimSpace(args[0]))
 	if _, ok := supportedCompletionShells[shell]; !ok {
-		return cfg, fmt.Errorf("unsupported shell %q. Supported shells: bash, zsh, fish", args[0])
+		return cmd, fmt.Errorf("unsupported shell %q. Supported shells: bash, zsh, fish", args[0])
 	}
-	cfg.CompletionShell = shell
-	return cfg, nil
+	cmd.Completion.Shell = shell
+	return cmd, nil
+}
+
+// parseFlags runs fs.Parse and routes the flag package's output: requested help
+// (flag.ErrHelp) goes to stdout so it can be piped, while error messages and the
+// usage printed alongside them go to stderr.
+func parseFlags(fs *flag.FlagSet, args []string, stdout, stderr io.Writer) error {
+	var buf bytes.Buffer
+	fs.SetOutput(&buf)
+	err := fs.Parse(args)
+	if err == flag.ErrHelp {
+		_, _ = stdout.Write(buf.Bytes())
+	} else {
+		_, _ = stderr.Write(buf.Bytes())
+	}
+	return err
 }
 
 func addLangFlag(fs *flag.FlagSet, target *string, usage string) {
@@ -181,233 +236,236 @@ func addProfileFlag(fs *flag.FlagSet, target *string) {
 	fs.StringVar(target, "p", "", "Profile to use (shorthand)")
 }
 
-func markExplicitSpeechFlags(fs *flag.FlagSet, cfg *Config) {
+func markExplicitSpeechFlags(fs *flag.FlagSet, opts *SpeechOpts) {
 	fs.Visit(func(f *flag.Flag) {
 		switch f.Name {
 		case "voice", "v":
-			cfg.HasVoiceFlag = true
+			opts.HasVoiceFlag = true
 		case "lang", "l":
-			cfg.HasLangFlag = true
+			opts.HasLangFlag = true
 		}
 	})
 }
 
-func markExplicitVoiceListFlags(fs *flag.FlagSet, cfg *Config) {
+func markExplicitVoiceListFlags(fs *flag.FlagSet, opts *VoicesOpts) {
 	fs.Visit(func(f *flag.Flag) {
 		if f.Name == "lang" || f.Name == "l" {
-			cfg.HasLangFlag = true
+			opts.HasLangFlag = true
 		}
 	})
 }
 
-func parseSpeakCommand(args []string, stderr io.Writer) (Config, error) {
-	cfg := Config{Mode: ModeSpeak}
+func parseSpeakCommand(args []string, stdout, stderr io.Writer) (Command, error) {
+	cmd := Command{Mode: ModeSpeak}
 	fs := flag.NewFlagSet(appName+" speak", flag.ContinueOnError)
-	fs.SetOutput(stderr)
 
-	fs.StringVar(&cfg.Text, "text", "", "Text to convert to speech")
-	fs.StringVar(&cfg.Text, "t", "", "Text to convert to speech (shorthand)")
-	addLangFlag(fs, &cfg.Lang, "Language code (e.g., en-US, en-GB, fr-FR)")
-	addVoiceFlag(fs, &cfg.Voice, "Voice name for synthesis (default: profile voice, then the provider default)")
-	addProfileFlag(fs, &cfg.Profile)
+	fs.StringVar(&cmd.Speech.Text, "text", "", "Text to convert to speech")
+	fs.StringVar(&cmd.Speech.Text, "t", "", "Text to convert to speech (shorthand)")
+	addLangFlag(fs, &cmd.Speech.Lang, "Language code (e.g., en-US, en-GB, fr-FR)")
+	addVoiceFlag(fs, &cmd.Speech.Voice, "Voice name for synthesis (default: profile voice, then the provider default)")
+	addProfileFlag(fs, &cmd.Speech.Profile)
 
-	if err := fs.Parse(args); err != nil {
-		return cfg, err
+	if err := parseFlags(fs, args, stdout, stderr); err != nil {
+		return cmd, err
 	}
-	markExplicitSpeechFlags(fs, &cfg)
+	markExplicitSpeechFlags(fs, &cmd.Speech)
 
 	if fs.NArg() > 0 {
-		return cfg, fmt.Errorf("unexpected arguments: %s. Use --text or -t to provide text", strings.Join(fs.Args(), " "))
+		return cmd, fmt.Errorf("unexpected arguments: %s. Use --text or -t to provide text", strings.Join(fs.Args(), " "))
 	}
-	if cfg.Text == "" {
-		return cfg, fmt.Errorf("text is required. Use --text or -t to provide text to synthesize")
+	if cmd.Speech.Text == "" {
+		return cmd, fmt.Errorf("text is required. Use --text or -t to provide text to synthesize")
 	}
-	cfg.Play = true
-	return cfg, nil
+	return cmd, nil
 }
 
-func parseSaveCommand(args []string, stderr io.Writer) (Config, error) {
-	cfg := Config{Mode: ModeSave}
+func parseSaveCommand(args []string, stdout, stderr io.Writer) (Command, error) {
+	cmd := Command{Mode: ModeSave}
 	fs := flag.NewFlagSet(appName+" save", flag.ContinueOnError)
-	fs.SetOutput(stderr)
 
-	fs.StringVar(&cfg.Text, "text", "", "Text to convert to speech")
-	fs.StringVar(&cfg.Text, "t", "", "Text to convert to speech (shorthand)")
-	fs.StringVar(&cfg.SavePath, "out", "", "Path to save the output MP3 file (e.g., output.mp3)")
-	fs.StringVar(&cfg.SavePath, "o", "", "Path to save the output MP3 file (shorthand)")
-	addLangFlag(fs, &cfg.Lang, "Language code (e.g., en-US, en-GB, fr-FR)")
-	addVoiceFlag(fs, &cfg.Voice, "Voice name for synthesis (default: profile voice, then the provider default)")
-	addProfileFlag(fs, &cfg.Profile)
+	fs.StringVar(&cmd.Save.Text, "text", "", "Text to convert to speech")
+	fs.StringVar(&cmd.Save.Text, "t", "", "Text to convert to speech (shorthand)")
+	fs.StringVar(&cmd.Save.Out, "out", "", "Path to save the output MP3 file (e.g., output.mp3)")
+	fs.StringVar(&cmd.Save.Out, "o", "", "Path to save the output MP3 file (shorthand)")
+	addLangFlag(fs, &cmd.Save.Lang, "Language code (e.g., en-US, en-GB, fr-FR)")
+	addVoiceFlag(fs, &cmd.Save.Voice, "Voice name for synthesis (default: profile voice, then the provider default)")
+	addProfileFlag(fs, &cmd.Save.Profile)
 
-	if err := fs.Parse(args); err != nil {
-		return cfg, err
+	if err := parseFlags(fs, args, stdout, stderr); err != nil {
+		return cmd, err
 	}
-	markExplicitSpeechFlags(fs, &cfg)
+	markExplicitSpeechFlags(fs, &cmd.Save.SpeechOpts)
 
 	if fs.NArg() > 0 {
-		return cfg, fmt.Errorf("unexpected arguments: %s. Use --text/-t and --out/-o", strings.Join(fs.Args(), " "))
+		return cmd, fmt.Errorf("unexpected arguments: %s. Use --text/-t and --out/-o", strings.Join(fs.Args(), " "))
 	}
-	if cfg.Text == "" {
-		return cfg, fmt.Errorf("text is required. Use --text or -t to provide text to synthesize")
+	if cmd.Save.Text == "" {
+		return cmd, fmt.Errorf("text is required. Use --text or -t to provide text to synthesize")
 	}
-	if cfg.SavePath == "" {
-		return cfg, fmt.Errorf("output path is required. Use --out or -o to specify the MP3 file path")
+	if cmd.Save.Out == "" {
+		return cmd, fmt.Errorf("output path is required. Use --out or -o to specify the MP3 file path")
 	}
-	return cfg, nil
+	return cmd, nil
 }
 
-func parseVoicesCommand(args []string, stderr io.Writer) (Config, error) {
-	cfg := Config{Mode: ModeVoices}
+func parseVoicesCommand(args []string, stdout, stderr io.Writer) (Command, error) {
+	cmd := Command{Mode: ModeVoices}
 	fs := flag.NewFlagSet(appName+" voices", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	addLangFlag(fs, &cfg.Lang, "Language code to filter voices (e.g., en-US, en-GB)")
-	addProfileFlag(fs, &cfg.Profile)
+	addLangFlag(fs, &cmd.Voices.Lang, "Language code to filter voices (e.g., en-US, en-GB)")
+	addProfileFlag(fs, &cmd.Voices.Profile)
 
-	if err := fs.Parse(args); err != nil {
-		return cfg, err
+	if err := parseFlags(fs, args, stdout, stderr); err != nil {
+		return cmd, err
 	}
-	markExplicitVoiceListFlags(fs, &cfg)
+	markExplicitVoiceListFlags(fs, &cmd.Voices)
 
 	if fs.NArg() > 0 {
-		return cfg, fmt.Errorf("unexpected arguments: %s. Use --lang or -l to filter by language", strings.Join(fs.Args(), " "))
+		return cmd, fmt.Errorf("unexpected arguments: %s. Use --lang or -l to filter by language", strings.Join(fs.Args(), " "))
 	}
-	cfg.ListVoices = true
-	return cfg, nil
+	return cmd, nil
 }
 
-func printHelp(stderr io.Writer) {
-	fmt.Fprintln(stderr, helpTitle)
-	fmt.Fprintln(stderr, helpDescription)
-	fmt.Fprintln(stderr)
-	fmt.Fprintln(stderr, "Commands:")
-	fmt.Fprintln(stderr, "  speak       Synthesize text and play audio immediately (alias: say)")
-	fmt.Fprintln(stderr, "  save        Synthesize text and save to MP3 file")
-	fmt.Fprintln(stderr, "  voices      List available voices for a language")
-	fmt.Fprintln(stderr, "  setup       Run interactive first-time setup")
-	fmt.Fprintln(stderr, "  doctor      Run diagnostics to check configuration")
-	fmt.Fprintln(stderr, "  completion  Generate shell completion scripts")
-	fmt.Fprintln(stderr, "  profile     Manage TTS provider profiles")
-	fmt.Fprintln(stderr)
-	fmt.Fprintln(stderr, "Usage:")
-	fmt.Fprintln(stderr, "  ttscli <command> [flags]")
-	fmt.Fprintln(stderr)
-	fmt.Fprintln(stderr, "Examples:")
-	fmt.Fprintln(stderr, helpUsageSpeak)
-	fmt.Fprintln(stderr, helpUsageSayAlias)
-	fmt.Fprintln(stderr, helpUsageSave)
-	fmt.Fprintln(stderr, helpUsageVoices)
-	fmt.Fprintln(stderr)
-	fmt.Fprintln(stderr, "More Examples:")
-	fmt.Fprintln(stderr, helpExampleSpeak)
-	fmt.Fprintln(stderr, helpExampleSave)
-	fmt.Fprintln(stderr, helpExampleVoices)
-	fmt.Fprintln(stderr, helpExampleSpeakAlias)
-	fmt.Fprintln(stderr, helpExampleSaveAlias)
-	fmt.Fprintln(stderr, helpExampleSetup)
-	fmt.Fprintln(stderr, helpExampleDoctor)
-	fmt.Fprintln(stderr, helpExampleProfile)
-	fmt.Fprintln(stderr)
-	fmt.Fprintln(stderr, "Flags:")
-	fmt.Fprintln(stderr, "  -t, --text      Text to convert to speech (speak/save)")
-	fmt.Fprintln(stderr, "  -o, --out       Output MP3 file path (save)")
-	fmt.Fprintln(stderr, "  -l, --lang      Language code (default: en-US)")
-	fmt.Fprintln(stderr, "  -v, --voice     Voice name (default: profile voice, then the provider default)")
-	fmt.Fprintln(stderr, "  -p, --profile   Profile to use (e.g., gcp:default)")
-	fmt.Fprintln(stderr, "  --version       Print version information")
-	fmt.Fprintln(stderr, "  --help, -h      Show this help message")
-	fmt.Fprintln(stderr)
-	fmt.Fprintln(stderr, "Profiles:")
-	fmt.Fprintln(stderr, "  Profiles store provider credentials and default settings.")
-	fmt.Fprintln(stderr, "  Format: provider:name (e.g., gcp:default, aws:work)")
-	fmt.Fprintln(stderr, "  Run 'ttscli profile --help' for profile management.")
-	fmt.Fprintln(stderr)
-	fmt.Fprintln(stderr, "Documentation: https://github.com/ppikrorngarn/ttscli")
+func printHelp(w io.Writer) {
+	fmt.Fprintln(w, helpTitle)
+	fmt.Fprintln(w, helpDescription)
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Commands:")
+	fmt.Fprintln(w, "  speak       Synthesize text and play audio immediately (alias: say)")
+	fmt.Fprintln(w, "  save        Synthesize text and save to MP3 file")
+	fmt.Fprintln(w, "  voices      List available voices for a language")
+	fmt.Fprintln(w, "  setup       Run interactive first-time setup")
+	fmt.Fprintln(w, "  doctor      Run diagnostics to check configuration")
+	fmt.Fprintln(w, "  completion  Generate shell completion scripts")
+	fmt.Fprintln(w, "  profile     Manage TTS provider profiles")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Usage:")
+	fmt.Fprintln(w, "  ttscli <command> [flags]")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Examples:")
+	fmt.Fprintln(w, helpUsageSpeak)
+	fmt.Fprintln(w, helpUsageSayAlias)
+	fmt.Fprintln(w, helpUsageSave)
+	fmt.Fprintln(w, helpUsageVoices)
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "More Examples:")
+	fmt.Fprintln(w, helpExampleSpeak)
+	fmt.Fprintln(w, helpExampleSave)
+	fmt.Fprintln(w, helpExampleVoices)
+	fmt.Fprintln(w, helpExampleSpeakAlias)
+	fmt.Fprintln(w, helpExampleSaveAlias)
+	fmt.Fprintln(w, helpExampleSetup)
+	fmt.Fprintln(w, helpExampleDoctor)
+	fmt.Fprintln(w, helpExampleProfile)
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Flags:")
+	fmt.Fprintln(w, "  -t, --text      Text to convert to speech (speak/save)")
+	fmt.Fprintln(w, "  -o, --out       Output MP3 file path (save)")
+	fmt.Fprintln(w, "  -l, --lang      Language code (default: en-US)")
+	fmt.Fprintln(w, "  -v, --voice     Voice name (default: profile voice, then the provider default)")
+	fmt.Fprintln(w, "  -p, --profile   Profile to use (e.g., gcp:default)")
+	fmt.Fprintln(w, "  --version       Print version information")
+	fmt.Fprintln(w, "  --help, -h      Show this help message")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Profiles:")
+	fmt.Fprintln(w, "  Profiles store provider credentials and default settings.")
+	fmt.Fprintln(w, "  Format: provider:name (e.g., gcp:default, aws:work)")
+	fmt.Fprintln(w, "  Run 'ttscli profile --help' for profile management.")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Documentation: https://github.com/ppikrorngarn/ttscli")
 }
 
-func parseProfileCommand(args []string, stderr io.Writer) (Config, error) {
-	cfg := Config{Mode: ModeProfile}
+func printProfileHelp(w io.Writer) {
+	fmt.Fprintln(w, "ttscli profile - Manage TTS provider profiles")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Usage:")
+	fmt.Fprintln(w, "  ttscli profile <subcommand> [flags]")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Subcommands:")
+	fmt.Fprintln(w, "  list                     List all configured profiles")
+	fmt.Fprintln(w, "  create                   Create a new profile")
+	fmt.Fprintln(w, "  delete <provider:name>   Delete a profile")
+	fmt.Fprintln(w, "  use <provider:name>      Set the active profile")
+	fmt.Fprintln(w, "  get <provider:name>      Show profile details")
+	fmt.Fprintln(w, "  set <provider:name>      Update default voice and/or language")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Examples:")
+	fmt.Fprintln(w, helpExampleProfile)
+	fmt.Fprintln(w, "  ttscli profile use gcp:work")
+	fmt.Fprintln(w, "  ttscli profile set gcp:work --voice en-US-Chirp3-HD-Kore --lang en-US")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Profiles store provider credentials and default settings.")
+	fmt.Fprintln(w, "Format: provider:name (e.g., gcp:default, aws:work)")
+	fmt.Fprintln(w, "Run 'ttscli profile create --help' for the create flags.")
+}
+
+func parseProfileCommand(args []string, stdout, stderr io.Writer) (Command, error) {
+	cmd := Command{Mode: ModeProfile}
 	if len(args) == 0 {
-		return cfg, fmt.Errorf("profile subcommand required. Use: list, create, delete, use, get, or set. Run 'ttscli profile --help' for details")
+		return cmd, fmt.Errorf("profile subcommand required. Use: list, create, delete, use, get, or set. Run 'ttscli profile --help' for details")
 	}
 
 	subcommand := args[0]
-	cfg.DefaultSubcommand = subcommand
+	if subcommand == "-h" || subcommand == "--help" || subcommand == "help" {
+		printProfileHelp(stdout)
+		return cmd, flag.ErrHelp
+	}
+	cmd.Profile.Subcommand = subcommand
 
 	switch subcommand {
 	case ProfileList:
 		if len(args) > 1 {
-			return cfg, fmt.Errorf("list does not accept arguments. Usage: ttscli profile list")
+			return cmd, fmt.Errorf("list does not accept arguments. Usage: ttscli profile list")
 		}
-		return cfg, nil
+		return cmd, nil
 	case ProfileCreate:
 		fs := flag.NewFlagSet(appName+" profile create", flag.ContinueOnError)
-		fs.SetOutput(stderr)
-		fs.StringVar(&cfg.APIKey, "api-key", "", "API key for the provider (same as --credential apiKey=KEY)")
-		fs.StringVar(&cfg.APIKey, "k", "", "API key (shorthand)")
-		fs.Var(credentialFlag{&cfg.Credentials}, "credential", "Provider credential as key=value; repeat for several (e.g., -c region=eastus)")
-		fs.Var(credentialFlag{&cfg.Credentials}, "c", "Provider credential as key=value (shorthand)")
-		fs.StringVar(&cfg.Provider, "provider", "", "Provider name (e.g., gcp)")
-		fs.StringVar(&cfg.Provider, "P", "", "Provider name (shorthand)")
-		fs.StringVar(&cfg.ProfileName, "name", "", "Profile name")
-		fs.StringVar(&cfg.ProfileName, "n", "", "Profile name (shorthand)")
-		fs.StringVar(&cfg.DefaultVoice, "voice", "", "Default voice for this profile")
-		fs.StringVar(&cfg.DefaultVoice, "v", "", "Default voice (shorthand)")
-		if err := fs.Parse(args[1:]); err != nil {
-			return cfg, err
+		fs.StringVar(&cmd.Profile.Create.APIKey, "api-key", "", "API key for the provider (same as --credential apiKey=KEY)")
+		fs.StringVar(&cmd.Profile.Create.APIKey, "k", "", "API key (shorthand)")
+		fs.Var(credentialFlag{&cmd.Profile.Create.Credentials}, "credential", "Provider credential as key=value; repeat for several (e.g., -c region=eastus)")
+		fs.Var(credentialFlag{&cmd.Profile.Create.Credentials}, "c", "Provider credential as key=value (shorthand)")
+		fs.StringVar(&cmd.Profile.Create.Provider, "provider", "", "Provider name (e.g., gcp)")
+		fs.StringVar(&cmd.Profile.Create.Provider, "P", "", "Provider name (shorthand)")
+		fs.StringVar(&cmd.Profile.Create.Name, "name", "", "Profile name")
+		fs.StringVar(&cmd.Profile.Create.Name, "n", "", "Profile name (shorthand)")
+		fs.StringVar(&cmd.Profile.Create.Voice, "voice", "", "Default voice for this profile")
+		fs.StringVar(&cmd.Profile.Create.Voice, "v", "", "Default voice (shorthand)")
+		if err := parseFlags(fs, args[1:], stdout, stderr); err != nil {
+			return cmd, err
 		}
 		if fs.NArg() > 0 {
-			return cfg, fmt.Errorf("unexpected arguments: %s", strings.Join(fs.Args(), " "))
+			return cmd, fmt.Errorf("unexpected arguments: %s", strings.Join(fs.Args(), " "))
 		}
-		return cfg, nil
-	case ProfileDelete:
+		return cmd, nil
+	case ProfileDelete, ProfileUse, ProfileGet:
 		if len(args) < 2 {
-			return cfg, fmt.Errorf("profile key required. Usage: ttscli profile delete gcp:default")
+			return cmd, fmt.Errorf("profile key required. Usage: ttscli profile %s gcp:default", subcommand)
 		}
 		if len(args) > 2 {
-			return cfg, fmt.Errorf("too many arguments. Usage: ttscli profile delete gcp:default")
+			return cmd, fmt.Errorf("too many arguments. Usage: ttscli profile %s gcp:default", subcommand)
 		}
-		cfg.Profile = args[1]
-		return cfg, nil
-	case ProfileUse:
-		if len(args) < 2 {
-			return cfg, fmt.Errorf("profile key required. Usage: ttscli profile use gcp:default")
-		}
-		if len(args) > 2 {
-			return cfg, fmt.Errorf("too many arguments. Usage: ttscli profile use gcp:default")
-		}
-		cfg.Profile = args[1]
-		return cfg, nil
-	case ProfileGet:
-		if len(args) < 2 {
-			return cfg, fmt.Errorf("profile key required. Usage: ttscli profile get gcp:default")
-		}
-		if len(args) > 2 {
-			return cfg, fmt.Errorf("too many arguments. Usage: ttscli profile get gcp:default")
-		}
-		cfg.Profile = args[1]
-		return cfg, nil
+		cmd.Profile.Key = args[1]
+		return cmd, nil
 	case ProfileSet:
 		if len(args) < 2 {
-			return cfg, fmt.Errorf("profile key required. Usage: ttscli profile set gcp:default --voice en-US-Chirp3-HD-Kore")
+			return cmd, fmt.Errorf("profile key required. Usage: ttscli profile set gcp:default --voice en-US-Chirp3-HD-Kore")
 		}
-		cfg.Profile = args[1]
+		cmd.Profile.Key = args[1]
 		fs := flag.NewFlagSet(appName+" profile set", flag.ContinueOnError)
-		fs.SetOutput(stderr)
-		fs.StringVar(&cfg.DefaultVoice, "voice", "", "Default voice for this profile")
-		fs.StringVar(&cfg.DefaultVoice, "v", "", "Default voice (shorthand)")
-		fs.StringVar(&cfg.DefaultLang, "lang", "", "Default language for this profile")
-		fs.StringVar(&cfg.DefaultLang, "l", "", "Default language (shorthand)")
-		if err := fs.Parse(args[2:]); err != nil {
-			return cfg, err
+		fs.StringVar(&cmd.Profile.Set.Voice, "voice", "", "Default voice for this profile")
+		fs.StringVar(&cmd.Profile.Set.Voice, "v", "", "Default voice (shorthand)")
+		fs.StringVar(&cmd.Profile.Set.Lang, "lang", "", "Default language for this profile")
+		fs.StringVar(&cmd.Profile.Set.Lang, "l", "", "Default language (shorthand)")
+		if err := parseFlags(fs, args[2:], stdout, stderr); err != nil {
+			return cmd, err
 		}
 		if fs.NArg() > 0 {
-			return cfg, fmt.Errorf("unexpected arguments: %s", strings.Join(fs.Args(), " "))
+			return cmd, fmt.Errorf("unexpected arguments: %s", strings.Join(fs.Args(), " "))
 		}
-		if cfg.DefaultVoice == "" && cfg.DefaultLang == "" {
-			return cfg, fmt.Errorf("at least one flag required: --voice or --lang")
+		if cmd.Profile.Set.Voice == "" && cmd.Profile.Set.Lang == "" {
+			return cmd, fmt.Errorf("at least one flag required: --voice or --lang")
 		}
-		return cfg, nil
+		return cmd, nil
 	default:
-		return cfg, fmt.Errorf("unknown profile subcommand %q. Use: list, create, delete, use, get, or set", subcommand)
+		return cmd, fmt.Errorf("unknown profile subcommand %q. Use: list, create, delete, use, get, or set", subcommand)
 	}
 }

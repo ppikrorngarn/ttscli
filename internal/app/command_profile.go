@@ -12,22 +12,22 @@ import (
 	"github.com/ppikrorngarn/ttscli/internal/tts"
 )
 
-func runProfileCommand(cfg cli.Config, stdout io.Writer) error {
-	switch cfg.DefaultSubcommand {
+func runProfileCommand(opts cli.ProfileOpts, stdout io.Writer) error {
+	switch opts.Subcommand {
 	case cli.ProfileList:
 		return runProfileList(stdout)
 	case cli.ProfileCreate:
-		return runProfileCreate(cfg, stdout)
+		return runProfileCreate(opts.Create, stdout)
 	case cli.ProfileDelete:
-		return runProfileDelete(cfg, stdout)
+		return runProfileDelete(opts.Key, stdout)
 	case cli.ProfileUse:
-		return runProfileUse(cfg, stdout)
+		return runProfileUse(opts.Key, stdout)
 	case cli.ProfileGet:
-		return runProfileGet(cfg, stdout)
+		return runProfileGet(opts.Key, stdout)
 	case cli.ProfileSet:
-		return runProfileSet(cfg, stdout)
+		return runProfileSet(opts.Key, opts.Set, stdout)
 	default:
-		return fmt.Errorf("unsupported profile subcommand: %s", cfg.DefaultSubcommand)
+		return fmt.Errorf("unsupported profile subcommand: %s", opts.Subcommand)
 	}
 }
 
@@ -101,17 +101,17 @@ func profileCreateExample() string {
 	return cmd
 }
 
-func runProfileCreate(cfg cli.Config, stdout io.Writer) error {
-	if strings.TrimSpace(cfg.Provider) == "" {
+func runProfileCreate(opts cli.ProfileCreateOpts, stdout io.Writer) error {
+	if strings.TrimSpace(opts.Provider) == "" {
 		return fmt.Errorf("--provider is required. Available providers: %s", strings.Join(providerNames(), ", "))
 	}
-	if strings.TrimSpace(cfg.ProfileName) == "" {
+	if strings.TrimSpace(opts.Name) == "" {
 		return fmt.Errorf("--name is required. Choose a unique name for this profile")
 	}
 
-	normalizedProvider := strings.ToLower(strings.TrimSpace(cfg.Provider))
+	normalizedProvider := strings.ToLower(strings.TrimSpace(opts.Provider))
 
-	_, providerName, profileName, err := config.BuildProfileKey(normalizedProvider, cfg.ProfileName)
+	_, providerName, profileName, err := config.BuildProfileKey(normalizedProvider, opts.Name)
 	if err != nil {
 		return err
 	}
@@ -123,14 +123,14 @@ func runProfileCreate(cfg cli.Config, stdout io.Writer) error {
 		return fmt.Errorf("provider %q is registered but has no spec", providerName)
 	}
 
-	creds, err := collectCreateCredentials(cfg, spec)
+	creds, err := collectCreateCredentials(opts, spec)
 	if err != nil {
 		return err
 	}
 
 	defaults := make(map[string]string)
-	if cfg.DefaultVoice != "" {
-		defaults["voice"] = cfg.DefaultVoice
+	if opts.Voice != "" {
+		defaults["voice"] = opts.Voice
 	}
 
 	fmt.Fprintln(stdout, "Validating provider credentials...")
@@ -221,16 +221,16 @@ func createProfile(spec tts.Spec, name string, creds map[string]string, defaults
 // A declared field not given by flag falls back to TTSCLI_CRED_<KEY> in the
 // environment, so secrets need not appear in shell history or the process
 // list. Flags win over the environment.
-func collectCreateCredentials(cfg cli.Config, spec tts.Spec) (map[string]string, error) {
-	creds := make(map[string]string, len(cfg.Credentials)+1)
-	for key, value := range cfg.Credentials {
+func collectCreateCredentials(opts cli.ProfileCreateOpts, spec tts.Spec) (map[string]string, error) {
+	creds := make(map[string]string, len(opts.Credentials)+1)
+	for key, value := range opts.Credentials {
 		creds[key] = value
 	}
-	if cfg.APIKey != "" {
+	if opts.APIKey != "" {
 		if _, dup := creds["apiKey"]; dup {
 			return nil, fmt.Errorf("apiKey was given both as --api-key and --credential apiKey=...; use one of them")
 		}
-		creds["apiKey"] = cfg.APIKey
+		creds["apiKey"] = opts.APIKey
 	}
 	for _, field := range spec.Credentials {
 		if strings.TrimSpace(creds[field.Key]) == "" {
@@ -258,13 +258,13 @@ func credentialEnvVar(key string) string {
 	return b.String()
 }
 
-func runProfileDelete(cfg cli.Config, stdout io.Writer) error {
+func runProfileDelete(key string, stdout io.Writer) error {
 	appCfg, err := loadConfig()
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
 
-	profileKey, _, _, err := config.ParseProfileKey(cfg.Profile)
+	profileKey, _, _, err := config.ParseProfileKey(key)
 	if err != nil {
 		return err
 	}
@@ -290,13 +290,13 @@ func runProfileDelete(cfg cli.Config, stdout io.Writer) error {
 	return nil
 }
 
-func runProfileUse(cfg cli.Config, stdout io.Writer) error {
+func runProfileUse(key string, stdout io.Writer) error {
 	appCfg, err := loadConfig()
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
 
-	if err := appCfg.SetActive(cfg.Profile); err != nil {
+	if err := appCfg.SetActive(key); err != nil {
 		return err
 	}
 
@@ -304,7 +304,7 @@ func runProfileUse(cfg cli.Config, stdout io.Writer) error {
 		return fmt.Errorf("save config: %w", err)
 	}
 
-	fmt.Fprintf(stdout, "✓ Active profile set to: %s\n", cfg.Profile)
+	fmt.Fprintf(stdout, "✓ Active profile set to: %s\n", key)
 	fmt.Fprintln(stdout)
 	fmt.Fprintln(stdout, "You can now use TTS commands without specifying --profile:")
 	fmt.Fprintln(stdout, "  ttscli speak --text \"Hello world\"")
@@ -312,13 +312,13 @@ func runProfileUse(cfg cli.Config, stdout io.Writer) error {
 	return nil
 }
 
-func runProfileSet(cfg cli.Config, stdout io.Writer) error {
+func runProfileSet(key string, opts cli.ProfileSetOpts, stdout io.Writer) error {
 	appCfg, err := loadConfig()
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
 
-	profile, err := appCfg.Lookup(cfg.Profile)
+	profile, err := appCfg.Lookup(key)
 	if err != nil {
 		return err
 	}
@@ -327,37 +327,37 @@ func runProfileSet(cfg cli.Config, stdout io.Writer) error {
 		profile.Defaults = make(map[string]string)
 	}
 
-	if cfg.DefaultVoice != "" {
-		profile.Defaults["voice"] = cfg.DefaultVoice
+	if opts.Voice != "" {
+		profile.Defaults["voice"] = opts.Voice
 	}
-	if cfg.DefaultLang != "" {
-		profile.Defaults["lang"] = cfg.DefaultLang
+	if opts.Lang != "" {
+		profile.Defaults["lang"] = opts.Lang
 	}
 
-	appCfg.Profiles[cfg.Profile] = profile
+	appCfg.Profiles[key] = profile
 	if err := saveConfig(appCfg); err != nil {
 		return fmt.Errorf("save config: %w", err)
 	}
 
-	fmt.Fprintf(stdout, "✓ Profile updated: %s\n", cfg.Profile)
-	if cfg.DefaultVoice != "" {
-		fmt.Fprintf(stdout, "  Default voice → %s\n", cfg.DefaultVoice)
+	fmt.Fprintf(stdout, "✓ Profile updated: %s\n", key)
+	if opts.Voice != "" {
+		fmt.Fprintf(stdout, "  Default voice → %s\n", opts.Voice)
 	}
-	if cfg.DefaultLang != "" {
-		fmt.Fprintf(stdout, "  Default lang  → %s\n", cfg.DefaultLang)
+	if opts.Lang != "" {
+		fmt.Fprintf(stdout, "  Default lang  → %s\n", opts.Lang)
 	}
 	fmt.Fprintln(stdout)
 	fmt.Fprintf(stdout, "Run 'ttscli speak --text \"Hello\"' to use the new default.\n")
 	return nil
 }
 
-func runProfileGet(cfg cli.Config, stdout io.Writer) error {
+func runProfileGet(key string, stdout io.Writer) error {
 	appCfg, err := loadConfig()
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
 
-	profile, err := appCfg.Lookup(cfg.Profile)
+	profile, err := appCfg.Lookup(key)
 	if err != nil {
 		return err
 	}
@@ -369,7 +369,7 @@ func runProfileGet(cfg cli.Config, stdout io.Writer) error {
 
 	fmt.Fprintln(stdout, "Profile Details")
 	fmt.Fprintln(stdout, "───────────────")
-	fmt.Fprintf(stdout, "Profile Key:   %s%s\n", cfg.Profile, isActive)
+	fmt.Fprintf(stdout, "Profile Key:   %s%s\n", key, isActive)
 	fmt.Fprintf(stdout, "Provider:      %s\n", profile.Provider)
 	fmt.Fprintf(stdout, "Name:          %s\n", profile.Name)
 	for _, line := range credentialLines(profile) {
@@ -387,8 +387,8 @@ func runProfileGet(cfg cli.Config, stdout io.Writer) error {
 	}
 	fmt.Fprintln(stdout)
 	fmt.Fprintln(stdout, "Usage:")
-	fmt.Fprintf(stdout, "  ttscli speak --text \"Hello\" --profile %s\n", cfg.Profile)
-	fmt.Fprintf(stdout, "  ttscli say --text \"Hello\" --profile %s\n", cfg.Profile)
-	fmt.Fprintf(stdout, "  ttscli save --text \"Hello\" --out speech.mp3 --profile %s\n", cfg.Profile)
+	fmt.Fprintf(stdout, "  ttscli speak --text \"Hello\" --profile %s\n", key)
+	fmt.Fprintf(stdout, "  ttscli say --text \"Hello\" --profile %s\n", key)
+	fmt.Fprintf(stdout, "  ttscli save --text \"Hello\" --out speech.mp3 --profile %s\n", key)
 	return nil
 }

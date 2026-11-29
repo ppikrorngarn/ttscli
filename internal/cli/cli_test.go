@@ -8,42 +8,42 @@ import (
 )
 
 func TestParseCLIArgsVoices(t *testing.T) {
-	var stderr bytes.Buffer
-	cfg, err := ParseArgs([]string{"voices", "--lang", "en-GB"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	cmd, err := ParseArgs([]string{"voices", "--lang", "en-GB"}, &stdout, &stderr)
 	if err != nil {
 		t.Fatalf("ParseArgs returned error: %v", err)
 	}
-	if cfg.Mode != ModeVoices || !cfg.ListVoices {
-		t.Fatalf("expected voices mode config, got %+v", cfg)
+	if cmd.Mode != ModeVoices {
+		t.Fatalf("expected voices mode, got %+v", cmd)
 	}
-	if cfg.Lang != "en-GB" {
-		t.Fatalf("expected lang en-GB, got %q", cfg.Lang)
+	if cmd.Voices.Lang != "en-GB" {
+		t.Fatalf("expected lang en-GB, got %q", cmd.Voices.Lang)
 	}
-	if !cfg.HasLangFlag {
+	if !cmd.Voices.HasLangFlag {
 		t.Fatalf("expected HasLangFlag=true")
 	}
 }
 
 func TestParseCLIArgsVoicesShorthandLang(t *testing.T) {
-	var stderr bytes.Buffer
-	cfg, err := ParseArgs([]string{"voices", "-l", "en-GB"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	cmd, err := ParseArgs([]string{"voices", "-l", "en-GB"}, &stdout, &stderr)
 	if err != nil {
 		t.Fatalf("ParseArgs returned error: %v", err)
 	}
-	if cfg.Mode != ModeVoices || !cfg.ListVoices {
-		t.Fatalf("expected voices mode config, got %+v", cfg)
+	if cmd.Mode != ModeVoices {
+		t.Fatalf("expected voices mode, got %+v", cmd)
 	}
-	if cfg.Lang != "en-GB" {
-		t.Fatalf("expected lang en-GB, got %q", cfg.Lang)
+	if cmd.Voices.Lang != "en-GB" {
+		t.Fatalf("expected lang en-GB, got %q", cmd.Voices.Lang)
 	}
-	if !cfg.HasLangFlag {
+	if !cmd.Voices.HasLangFlag {
 		t.Fatalf("expected HasLangFlag=true")
 	}
 }
 
 func TestParseCLIArgsSpeakMissingText(t *testing.T) {
-	var stderr bytes.Buffer
-	_, err := ParseArgs([]string{"speak"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{"speak"}, &stdout, &stderr)
 	if err == nil {
 		t.Fatal("expected error for missing text")
 	}
@@ -53,8 +53,8 @@ func TestParseCLIArgsSpeakMissingText(t *testing.T) {
 }
 
 func TestParseCLIArgsNoArgsHintsHelp(t *testing.T) {
-	var stderr bytes.Buffer
-	_, err := ParseArgs([]string{}, &stderr)
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{}, &stdout, &stderr)
 	if err == nil {
 		t.Fatal("expected error for no command")
 	}
@@ -64,93 +64,84 @@ func TestParseCLIArgsNoArgsHintsHelp(t *testing.T) {
 }
 
 func TestParseCLIArgsValidSpeak(t *testing.T) {
-	var stderr bytes.Buffer
-	cfg, err := ParseArgs([]string{"speak", "--text", "hello"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	cmd, err := ParseArgs([]string{"speak", "--text", "hello"}, &stdout, &stderr)
 	if err != nil {
 		t.Fatalf("ParseArgs returned error: %v", err)
 	}
-	if cfg.Mode != ModeSpeak {
-		t.Fatalf("expected mode %q, got %+v", ModeSpeak, cfg)
+	if cmd.Mode != ModeSpeak {
+		t.Fatalf("expected mode %q, got %+v", ModeSpeak, cmd)
 	}
-	if cfg.Text != "hello" {
-		t.Fatalf("expected text hello, got %q", cfg.Text)
+	if cmd.Speech.Text != "hello" {
+		t.Fatalf("expected text hello, got %q", cmd.Speech.Text)
 	}
-	if cfg.SavePath != "" {
-		t.Fatalf("expected empty SavePath for speak, got %q", cfg.SavePath)
+	if cmd.Save.Out != "" {
+		t.Fatalf("expected empty save output for speak, got %q", cmd.Save.Out)
 	}
-	if !cfg.Play {
-		t.Fatalf("expected Play=true for speak, got %+v", cfg)
-	}
-	if cfg.Lang != DefaultLanguage || cfg.Voice != "" {
-		t.Fatalf("unexpected defaults: lang=%q voice=%q", cfg.Lang, cfg.Voice)
+	if cmd.Speech.Lang != DefaultLanguage || cmd.Speech.Voice != "" {
+		t.Fatalf("unexpected defaults: lang=%q voice=%q", cmd.Speech.Lang, cmd.Speech.Voice)
 	}
 }
 
 func TestParseCLIArgsSpeakTracksVoiceAndLangFlags(t *testing.T) {
-	var stderr bytes.Buffer
-	cfg, err := ParseArgs([]string{"speak", "--text", "hello", "--voice", "en-US-Chirp3-HD-Achernar", "--lang", "en-US"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	cmd, err := ParseArgs([]string{"speak", "--text", "hello", "--voice", "en-US-Chirp3-HD-Achernar", "--lang", "en-US"}, &stdout, &stderr)
 	if err != nil {
 		t.Fatalf("ParseArgs returned error: %v", err)
 	}
-	if !cfg.HasVoiceFlag || !cfg.HasLangFlag {
-		t.Fatalf("expected voice/lang flags to be marked as set, got %+v", cfg)
+	if !cmd.Speech.HasVoiceFlag || !cmd.Speech.HasLangFlag {
+		t.Fatalf("expected voice/lang flags to be marked as set, got %+v", cmd)
 	}
 }
 
 func TestParseCLIArgsSpeakShorthandFlags(t *testing.T) {
-	var stderr bytes.Buffer
-	cfg, err := ParseArgs([]string{"speak", "-t", "hello", "-v", "en-US-Chirp3-HD-Achernar", "-l", "en-US"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	cmd, err := ParseArgs([]string{"speak", "-t", "hello", "-v", "en-US-Chirp3-HD-Achernar", "-l", "en-US"}, &stdout, &stderr)
 	if err != nil {
 		t.Fatalf("ParseArgs returned error: %v", err)
 	}
-	if cfg.Mode != ModeSpeak {
-		t.Fatalf("expected mode %q, got %+v", ModeSpeak, cfg)
+	if cmd.Mode != ModeSpeak {
+		t.Fatalf("expected mode %q, got %+v", ModeSpeak, cmd)
 	}
-	if cfg.Text != "hello" {
-		t.Fatalf("expected text hello, got %q", cfg.Text)
+	if cmd.Speech.Text != "hello" {
+		t.Fatalf("expected text hello, got %q", cmd.Speech.Text)
 	}
-	if cfg.Voice != "en-US-Chirp3-HD-Achernar" || cfg.Lang != "en-US" {
-		t.Fatalf("unexpected voice/lang values: %+v", cfg)
+	if cmd.Speech.Voice != "en-US-Chirp3-HD-Achernar" || cmd.Speech.Lang != "en-US" {
+		t.Fatalf("unexpected voice/lang values: %+v", cmd)
 	}
-	if !cfg.HasVoiceFlag || !cfg.HasLangFlag {
-		t.Fatalf("expected voice/lang shorthand flags to be marked as set, got %+v", cfg)
-	}
-	if !cfg.Play {
-		t.Fatalf("expected Play=true for speak, got %+v", cfg)
+	if !cmd.Speech.HasVoiceFlag || !cmd.Speech.HasLangFlag {
+		t.Fatalf("expected voice/lang shorthand flags to be marked as set, got %+v", cmd)
 	}
 }
 
 func TestParseCLIArgsSayIsAliasForSpeak(t *testing.T) {
-	var stderr bytes.Buffer
-	cfg, err := ParseArgs([]string{"say", "--text", "hello"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	cmd, err := ParseArgs([]string{"say", "--text", "hello"}, &stdout, &stderr)
 	if err != nil {
 		t.Fatalf("ParseArgs returned error: %v", err)
 	}
-	if cfg.Mode != ModeSpeak {
-		t.Fatalf("expected mode %q, got %+v", ModeSpeak, cfg)
+	if cmd.Mode != ModeSpeak {
+		t.Fatalf("expected mode %q, got %+v", ModeSpeak, cmd)
 	}
-	if cfg.Text != "hello" {
-		t.Fatalf("expected text hello, got %q", cfg.Text)
-	}
-	if !cfg.Play {
-		t.Fatalf("expected Play=true for say, got %+v", cfg)
+	if cmd.Speech.Text != "hello" {
+		t.Fatalf("expected text hello, got %q", cmd.Speech.Text)
 	}
 }
 
 func TestParseCLIArgsSayShorthandFlags(t *testing.T) {
-	var stderr bytes.Buffer
-	cfg, err := ParseArgs([]string{"say", "-t", "hello", "-v", "en-US-Chirp3-HD-Achernar", "-l", "en-US"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	cmd, err := ParseArgs([]string{"say", "-t", "hello", "-v", "en-US-Chirp3-HD-Achernar", "-l", "en-US"}, &stdout, &stderr)
 	if err != nil {
 		t.Fatalf("ParseArgs returned error: %v", err)
 	}
-	if cfg.Voice != "en-US-Chirp3-HD-Achernar" || cfg.Lang != "en-US" {
-		t.Fatalf("unexpected voice/lang values: %+v", cfg)
+	if cmd.Speech.Voice != "en-US-Chirp3-HD-Achernar" || cmd.Speech.Lang != "en-US" {
+		t.Fatalf("unexpected voice/lang values: %+v", cmd)
 	}
 }
 
 func TestParseCLIArgsSaveMissingText(t *testing.T) {
-	var stderr bytes.Buffer
-	_, err := ParseArgs([]string{"save", "--out", "out.mp3"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{"save", "--out", "out.mp3"}, &stdout, &stderr)
 	if err == nil {
 		t.Fatal("expected error for missing text")
 	}
@@ -160,8 +151,8 @@ func TestParseCLIArgsSaveMissingText(t *testing.T) {
 }
 
 func TestParseCLIArgsSaveMissingOut(t *testing.T) {
-	var stderr bytes.Buffer
-	_, err := ParseArgs([]string{"save", "--text", "hello"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{"save", "--text", "hello"}, &stdout, &stderr)
 	if err == nil {
 		t.Fatal("expected error for missing output path")
 	}
@@ -171,55 +162,49 @@ func TestParseCLIArgsSaveMissingOut(t *testing.T) {
 }
 
 func TestParseCLIArgsValidSave(t *testing.T) {
-	var stderr bytes.Buffer
-	cfg, err := ParseArgs([]string{"save", "--text", "hello", "--out", "out.mp3"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	cmd, err := ParseArgs([]string{"save", "--text", "hello", "--out", "out.mp3"}, &stdout, &stderr)
 	if err != nil {
 		t.Fatalf("ParseArgs returned error: %v", err)
 	}
-	if cfg.Mode != ModeSave {
-		t.Fatalf("expected mode %q, got %+v", ModeSave, cfg)
+	if cmd.Mode != ModeSave {
+		t.Fatalf("expected mode %q, got %+v", ModeSave, cmd)
 	}
-	if cfg.Text != "hello" || cfg.SavePath != "out.mp3" {
-		t.Fatalf("unexpected save config: %+v", cfg)
-	}
-	if cfg.Play {
-		t.Fatalf("expected Play=false for save, got %+v", cfg)
+	if cmd.Save.Text != "hello" || cmd.Save.Out != "out.mp3" {
+		t.Fatalf("unexpected save config: %+v", cmd)
 	}
 }
 
 func TestParseCLIArgsValidSaveShorthandFlags(t *testing.T) {
-	var stderr bytes.Buffer
-	cfg, err := ParseArgs([]string{"save", "-t", "hello", "-o", "out.mp3", "-l", "en-US", "-v", "en-US-Chirp3-HD-Achernar"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	cmd, err := ParseArgs([]string{"save", "-t", "hello", "-o", "out.mp3", "-l", "en-US", "-v", "en-US-Chirp3-HD-Achernar"}, &stdout, &stderr)
 	if err != nil {
 		t.Fatalf("ParseArgs returned error: %v", err)
 	}
-	if cfg.Mode != ModeSave {
-		t.Fatalf("expected mode %q, got %+v", ModeSave, cfg)
+	if cmd.Mode != ModeSave {
+		t.Fatalf("expected mode %q, got %+v", ModeSave, cmd)
 	}
-	if cfg.Text != "hello" || cfg.SavePath != "out.mp3" {
-		t.Fatalf("unexpected save config: %+v", cfg)
+	if cmd.Save.Text != "hello" || cmd.Save.Out != "out.mp3" {
+		t.Fatalf("unexpected save config: %+v", cmd)
 	}
-	if cfg.Voice != "en-US-Chirp3-HD-Achernar" || cfg.Lang != "en-US" {
-		t.Fatalf("unexpected voice/lang values: %+v", cfg)
+	if cmd.Save.Voice != "en-US-Chirp3-HD-Achernar" || cmd.Save.Lang != "en-US" {
+		t.Fatalf("unexpected voice/lang values: %+v", cmd)
 	}
-	if !cfg.HasVoiceFlag || !cfg.HasLangFlag {
-		t.Fatalf("expected voice/lang shorthand flags to be marked as set, got %+v", cfg)
-	}
-	if cfg.Play {
-		t.Fatalf("expected Play=false for save, got %+v", cfg)
+	if !cmd.Save.HasVoiceFlag || !cmd.Save.HasLangFlag {
+		t.Fatalf("expected voice/lang shorthand flags to be marked as set, got %+v", cmd)
 	}
 }
 
 func TestParseCLIArgsHelp(t *testing.T) {
-	var stderr bytes.Buffer
-	_, err := ParseArgs([]string{"--help"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{"--help"}, &stdout, &stderr)
 	if err == nil {
 		t.Fatal("expected help error")
 	}
 	if err != flag.ErrHelp {
 		t.Fatalf("expected flag.ErrHelp, got %v", err)
 	}
-	helpText := stderr.String()
+	helpText := stdout.String()
 	if !strings.Contains(helpText, "ttscli speak --text") ||
 		!strings.Contains(helpText, "ttscli save --text") ||
 		!strings.Contains(helpText, "ttscli voices --lang") ||
@@ -228,29 +213,65 @@ func TestParseCLIArgsHelp(t *testing.T) {
 		!strings.Contains(helpText, "Commands:") {
 		t.Fatalf("help text missing usage examples, got: %q", helpText)
 	}
+	if stderr.Len() != 0 {
+		t.Fatalf("expected requested help on stdout only, stderr got: %q", stderr.String())
+	}
+}
+
+func TestParseCLIArgsHelpTokensGoToStdout(t *testing.T) {
+	for _, token := range []string{"--help", "-h", "help"} {
+		var stdout, stderr bytes.Buffer
+		_, err := ParseArgs([]string{token}, &stdout, &stderr)
+		if err != flag.ErrHelp {
+			t.Fatalf("%q: expected flag.ErrHelp, got %v", token, err)
+		}
+		if !strings.Contains(stdout.String(), "Commands:") {
+			t.Fatalf("%q: expected help on stdout, got: %q", token, stdout.String())
+		}
+		if stderr.Len() != 0 {
+			t.Fatalf("%q: expected empty stderr, got: %q", token, stderr.String())
+		}
+	}
 }
 
 func TestParseCLIArgsSpeakHelpShowsShorthandFlags(t *testing.T) {
-	var stderr bytes.Buffer
-	_, err := ParseArgs([]string{"speak", "--help"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{"speak", "--help"}, &stdout, &stderr)
 	if err == nil {
 		t.Fatal("expected help error")
 	}
 	if err != flag.ErrHelp {
 		t.Fatalf("expected flag.ErrHelp, got %v", err)
 	}
-	helpText := stderr.String()
+	helpText := stdout.String()
 	if !strings.Contains(helpText, "-t string") ||
 		!strings.Contains(helpText, "-text string") ||
 		!strings.Contains(helpText, "-v string") ||
 		!strings.Contains(helpText, "-voice string") {
 		t.Fatalf("speak help text missing shorthand flags, got: %q", helpText)
 	}
+	if stderr.Len() != 0 {
+		t.Fatalf("expected requested help on stdout only, stderr got: %q", stderr.String())
+	}
+}
+
+func TestParseCLIArgsFlagErrorGoesToStderr(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{"speak", "--bogus"}, &stdout, &stderr)
+	if err == nil {
+		t.Fatal("expected unknown flag error")
+	}
+	if !strings.Contains(stderr.String(), "flag provided but not defined") {
+		t.Fatalf("expected flag error on stderr, got: %q", stderr.String())
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("expected empty stdout for a flag error, got: %q", stdout.String())
+	}
 }
 
 func TestParseCLIArgsSpeakUnexpectedPositionalArgs(t *testing.T) {
-	var stderr bytes.Buffer
-	_, err := ParseArgs([]string{"speak", "--text", "hello", "extra"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{"speak", "--text", "hello", "extra"}, &stdout, &stderr)
 	if err == nil {
 		t.Fatal("expected unexpected positional arguments error")
 	}
@@ -260,8 +281,8 @@ func TestParseCLIArgsSpeakUnexpectedPositionalArgs(t *testing.T) {
 }
 
 func TestParseCLIArgsSpeakRejectsLegacyOutputFlags(t *testing.T) {
-	var stderr bytes.Buffer
-	_, err := ParseArgs([]string{"speak", "--text", "hello", "--play"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{"speak", "--text", "hello", "--play"}, &stdout, &stderr)
 	if err == nil {
 		t.Fatal("expected unknown flag error for --play")
 	}
@@ -271,8 +292,8 @@ func TestParseCLIArgsSpeakRejectsLegacyOutputFlags(t *testing.T) {
 }
 
 func TestParseCLIArgsUnsupportedCommand(t *testing.T) {
-	var stderr bytes.Buffer
-	_, err := ParseArgs([]string{"play"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{"play"}, &stdout, &stderr)
 	if err == nil {
 		t.Fatal("expected unknown command error")
 	}
@@ -282,8 +303,8 @@ func TestParseCLIArgsUnsupportedCommand(t *testing.T) {
 }
 
 func TestParseCLIArgsSetupRejectsPositionalArgs(t *testing.T) {
-	var stderr bytes.Buffer
-	_, err := ParseArgs([]string{"setup", "extra"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{"setup", "extra"}, &stdout, &stderr)
 	if err == nil {
 		t.Fatal("expected unexpected positional arguments error")
 	}
@@ -293,19 +314,19 @@ func TestParseCLIArgsSetupRejectsPositionalArgs(t *testing.T) {
 }
 
 func TestParseCLIArgsDoctor(t *testing.T) {
-	var stderr bytes.Buffer
-	cfg, err := ParseArgs([]string{"doctor"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	cmd, err := ParseArgs([]string{"doctor"}, &stdout, &stderr)
 	if err != nil {
 		t.Fatalf("ParseArgs returned error: %v", err)
 	}
-	if cfg.Mode != ModeDoctor {
-		t.Fatalf("expected mode %q, got %+v", ModeDoctor, cfg)
+	if cmd.Mode != ModeDoctor {
+		t.Fatalf("expected mode %q, got %+v", ModeDoctor, cmd)
 	}
 }
 
 func TestParseCLIArgsDoctorRejectsPositionalArgs(t *testing.T) {
-	var stderr bytes.Buffer
-	_, err := ParseArgs([]string{"doctor", "extra"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{"doctor", "extra"}, &stdout, &stderr)
 	if err == nil {
 		t.Fatal("expected unexpected positional arguments error")
 	}
@@ -315,19 +336,19 @@ func TestParseCLIArgsDoctorRejectsPositionalArgs(t *testing.T) {
 }
 
 func TestParseCLIArgsCompletion(t *testing.T) {
-	var stderr bytes.Buffer
-	cfg, err := ParseArgs([]string{"completion", "zsh"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	cmd, err := ParseArgs([]string{"completion", "zsh"}, &stdout, &stderr)
 	if err != nil {
 		t.Fatalf("ParseArgs returned error: %v", err)
 	}
-	if cfg.Mode != ModeCompletion || cfg.CompletionShell != "zsh" {
-		t.Fatalf("unexpected completion config: %+v", cfg)
+	if cmd.Mode != ModeCompletion || cmd.Completion.Shell != "zsh" {
+		t.Fatalf("unexpected completion config: %+v", cmd)
 	}
 }
 
 func TestParseCLIArgsCompletionRequiresShell(t *testing.T) {
-	var stderr bytes.Buffer
-	_, err := ParseArgs([]string{"completion"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{"completion"}, &stdout, &stderr)
 	if err == nil {
 		t.Fatal("expected missing shell error")
 	}
@@ -337,8 +358,8 @@ func TestParseCLIArgsCompletionRequiresShell(t *testing.T) {
 }
 
 func TestParseCLIArgsCompletionUnsupportedShell(t *testing.T) {
-	var stderr bytes.Buffer
-	_, err := ParseArgs([]string{"completion", "powershell"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{"completion", "powershell"}, &stdout, &stderr)
 	if err == nil {
 		t.Fatal("expected unsupported shell error")
 	}
@@ -348,8 +369,8 @@ func TestParseCLIArgsCompletionUnsupportedShell(t *testing.T) {
 }
 
 func TestParseCLIArgsCompletionRejectsExtraArgs(t *testing.T) {
-	var stderr bytes.Buffer
-	_, err := ParseArgs([]string{"completion", "zsh", "extra"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{"completion", "zsh", "extra"}, &stdout, &stderr)
 	if err == nil {
 		t.Fatal("expected unexpected positional arguments error")
 	}
@@ -359,125 +380,160 @@ func TestParseCLIArgsCompletionRejectsExtraArgs(t *testing.T) {
 }
 
 func TestParseCLIArgsSpeakWithProfileFlag(t *testing.T) {
-	var stderr bytes.Buffer
-	cfg, err := ParseArgs([]string{"speak", "--text", "hello", "--profile", "gcp:work"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	cmd, err := ParseArgs([]string{"speak", "--text", "hello", "--profile", "gcp:work"}, &stdout, &stderr)
 	if err != nil {
 		t.Fatalf("ParseArgs returned error: %v", err)
 	}
-	if cfg.Profile != "gcp:work" {
-		t.Errorf("expected profile gcp:work, got %q", cfg.Profile)
+	if cmd.Speech.Profile != "gcp:work" {
+		t.Errorf("expected profile gcp:work, got %q", cmd.Speech.Profile)
 	}
 }
 
 func TestParseCLIArgsSpeakWithProfileShorthand(t *testing.T) {
-	var stderr bytes.Buffer
-	cfg, err := ParseArgs([]string{"speak", "--text", "hello", "-p", "gcp:work"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	cmd, err := ParseArgs([]string{"speak", "--text", "hello", "-p", "gcp:work"}, &stdout, &stderr)
 	if err != nil {
 		t.Fatalf("ParseArgs returned error: %v", err)
 	}
-	if cfg.Profile != "gcp:work" {
-		t.Errorf("expected profile gcp:work, got %q", cfg.Profile)
+	if cmd.Speech.Profile != "gcp:work" {
+		t.Errorf("expected profile gcp:work, got %q", cmd.Speech.Profile)
 	}
 }
 
 func TestParseCLIArgsSaveWithProfileFlag(t *testing.T) {
-	var stderr bytes.Buffer
-	cfg, err := ParseArgs([]string{"save", "--text", "hello", "--out", "out.mp3", "--profile", "gcp:work"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	cmd, err := ParseArgs([]string{"save", "--text", "hello", "--out", "out.mp3", "--profile", "gcp:work"}, &stdout, &stderr)
 	if err != nil {
 		t.Fatalf("ParseArgs returned error: %v", err)
 	}
-	if cfg.Profile != "gcp:work" {
-		t.Errorf("expected profile gcp:work, got %q", cfg.Profile)
+	if cmd.Save.Profile != "gcp:work" {
+		t.Errorf("expected profile gcp:work, got %q", cmd.Save.Profile)
 	}
 }
 
 func TestParseCLIArgsVoicesWithProfileFlag(t *testing.T) {
-	var stderr bytes.Buffer
-	cfg, err := ParseArgs([]string{"voices", "--profile", "gcp:work"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	cmd, err := ParseArgs([]string{"voices", "--profile", "gcp:work"}, &stdout, &stderr)
 	if err != nil {
 		t.Fatalf("ParseArgs returned error: %v", err)
 	}
-	if cfg.Profile != "gcp:work" {
-		t.Errorf("expected profile gcp:work, got %q", cfg.Profile)
+	if cmd.Voices.Profile != "gcp:work" {
+		t.Errorf("expected profile gcp:work, got %q", cmd.Voices.Profile)
 	}
 }
 
 func TestParseCLIArgsProfileNoSubcommand(t *testing.T) {
-	var stderr bytes.Buffer
-	_, err := ParseArgs([]string{"profile"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{"profile"}, &stdout, &stderr)
 	if err == nil || !strings.Contains(err.Error(), "profile subcommand required") {
 		t.Fatalf("expected missing subcommand error, got: %v", err)
 	}
 }
 
+func TestParseCLIArgsProfileHelp(t *testing.T) {
+	for _, token := range []string{"--help", "-h", "help"} {
+		var stdout, stderr bytes.Buffer
+		_, err := ParseArgs([]string{"profile", token}, &stdout, &stderr)
+		if err != flag.ErrHelp {
+			t.Fatalf("%q: expected flag.ErrHelp, got %v", token, err)
+		}
+		out := stdout.String()
+		if !strings.Contains(out, "Subcommands:") ||
+			!strings.Contains(out, "create") ||
+			!strings.Contains(out, "delete <provider:name>") ||
+			!strings.Contains(out, "set <provider:name>") {
+			t.Fatalf("%q: profile help missing subcommands, got: %q", token, out)
+		}
+		if stderr.Len() != 0 {
+			t.Fatalf("%q: expected empty stderr, got: %q", token, stderr.String())
+		}
+	}
+}
+
+func TestParseCLIArgsProfileCreateHelpGoesToStdout(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{"profile", "create", "--help"}, &stdout, &stderr)
+	if err != flag.ErrHelp {
+		t.Fatalf("expected flag.ErrHelp, got %v", err)
+	}
+	if !strings.Contains(stdout.String(), "-provider") {
+		t.Fatalf("expected create flags on stdout, got: %q", stdout.String())
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("expected empty stderr, got: %q", stderr.String())
+	}
+}
+
 func TestParseCLIArgsProfileList(t *testing.T) {
-	var stderr bytes.Buffer
-	cfg, err := ParseArgs([]string{"profile", "list"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	cmd, err := ParseArgs([]string{"profile", "list"}, &stdout, &stderr)
 	if err != nil {
 		t.Fatalf("ParseArgs returned error: %v", err)
 	}
-	if cfg.Mode != ModeProfile || cfg.DefaultSubcommand != ProfileList {
-		t.Errorf("unexpected profile list config: %+v", cfg)
+	if cmd.Mode != ModeProfile || cmd.Profile.Subcommand != ProfileList {
+		t.Errorf("unexpected profile list config: %+v", cmd)
 	}
 }
 
 func TestParseCLIArgsProfileListRejectsExtraArgs(t *testing.T) {
-	var stderr bytes.Buffer
-	_, err := ParseArgs([]string{"profile", "list", "extra"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{"profile", "list", "extra"}, &stdout, &stderr)
 	if err == nil || !strings.Contains(err.Error(), "does not accept arguments") {
 		t.Fatalf("expected unexpected positional args error, got: %v", err)
 	}
 }
 
 func TestParseCLIArgsProfileCreate(t *testing.T) {
-	var stderr bytes.Buffer
-	cfg, err := ParseArgs([]string{"profile", "create", "--provider", "gcp", "--name", "work", "--api-key", "mykey"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	cmd, err := ParseArgs([]string{"profile", "create", "--provider", "gcp", "--name", "work", "--api-key", "mykey"}, &stdout, &stderr)
 	if err != nil {
 		t.Fatalf("ParseArgs returned error: %v", err)
 	}
-	if cfg.Mode != ModeProfile || cfg.DefaultSubcommand != ProfileCreate {
-		t.Errorf("unexpected mode/subcommand: %+v", cfg)
+	if cmd.Mode != ModeProfile || cmd.Profile.Subcommand != ProfileCreate {
+		t.Errorf("unexpected mode/subcommand: %+v", cmd)
 	}
-	if cfg.Provider != "gcp" {
-		t.Errorf("expected provider gcp, got %q", cfg.Provider)
+	if cmd.Profile.Create.Provider != "gcp" {
+		t.Errorf("expected provider gcp, got %q", cmd.Profile.Create.Provider)
 	}
-	if cfg.ProfileName != "work" {
-		t.Errorf("expected name work, got %q", cfg.ProfileName)
+	if cmd.Profile.Create.Name != "work" {
+		t.Errorf("expected name work, got %q", cmd.Profile.Create.Name)
 	}
-	if cfg.APIKey != "mykey" {
-		t.Errorf("expected api-key mykey, got %q", cfg.APIKey)
+	if cmd.Profile.Create.APIKey != "mykey" {
+		t.Errorf("expected api-key mykey, got %q", cmd.Profile.Create.APIKey)
 	}
 }
 
 func TestParseCLIArgsProfileCreateCredentials(t *testing.T) {
-	var stderr bytes.Buffer
-	cfg, err := ParseArgs([]string{"profile", "create", "-P", "fake", "-n", "work", "--credential", "token=abc", "-c", "region=eastus"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	cmd, err := ParseArgs([]string{"profile", "create", "-P", "fake", "-n", "work", "--credential", "token=abc", "-c", "region=eastus"}, &stdout, &stderr)
 	if err != nil {
 		t.Fatalf("ParseArgs returned error: %v", err)
 	}
-	if cfg.Credentials["token"] != "abc" || cfg.Credentials["region"] != "eastus" || len(cfg.Credentials) != 2 {
-		t.Errorf("unexpected credentials: %v", cfg.Credentials)
+	creds := cmd.Profile.Create.Credentials
+	if creds["token"] != "abc" || creds["region"] != "eastus" || len(creds) != 2 {
+		t.Errorf("unexpected credentials: %v", creds)
 	}
-	if cfg.APIKey != "" {
-		t.Errorf("api key should be empty when only --credential is used, got %q", cfg.APIKey)
+	if cmd.Profile.Create.APIKey != "" {
+		t.Errorf("api key should be empty when only --credential is used, got %q", cmd.Profile.Create.APIKey)
 	}
 }
 
 func TestParseCLIArgsProfileCreateCredentialValueMayContainEquals(t *testing.T) {
-	var stderr bytes.Buffer
-	cfg, err := ParseArgs([]string{"profile", "create", "-P", "fake", "-n", "work", "-c", "token=a=b=="}, &stderr)
+	var stdout, stderr bytes.Buffer
+	cmd, err := ParseArgs([]string{"profile", "create", "-P", "fake", "-n", "work", "-c", "token=a=b=="}, &stdout, &stderr)
 	if err != nil {
 		t.Fatalf("ParseArgs returned error: %v", err)
 	}
-	if cfg.Credentials["token"] != "a=b==" {
-		t.Errorf("expected value split on first '=' only, got %q", cfg.Credentials["token"])
+	if cmd.Profile.Create.Credentials["token"] != "a=b==" {
+		t.Errorf("expected value split on first '=' only, got %q", cmd.Profile.Create.Credentials["token"])
 	}
 }
 
 func TestParseCLIArgsProfileCreateCredentialBadFormat(t *testing.T) {
 	for _, raw := range []string{"token", "=abc", "  =abc"} {
-		var stderr bytes.Buffer
-		_, err := ParseArgs([]string{"profile", "create", "-P", "fake", "-n", "work", "-c", raw}, &stderr)
+		var stdout, stderr bytes.Buffer
+		_, err := ParseArgs([]string{"profile", "create", "-P", "fake", "-n", "work", "-c", raw}, &stdout, &stderr)
 		if err == nil || !strings.Contains(err.Error(), "Expected key=value") {
 			t.Errorf("%q: expected key=value format error, got: %v", raw, err)
 		}
@@ -485,8 +541,8 @@ func TestParseCLIArgsProfileCreateCredentialBadFormat(t *testing.T) {
 }
 
 func TestParseCLIArgsProfileCreateCredentialDuplicateKey(t *testing.T) {
-	var stderr bytes.Buffer
-	_, err := ParseArgs([]string{"profile", "create", "-P", "fake", "-n", "work", "-c", "token=a", "-c", "token=b"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{"profile", "create", "-P", "fake", "-n", "work", "-c", "token=a", "-c", "token=b"}, &stdout, &stderr)
 	if err == nil || !strings.Contains(err.Error(), "more than once") {
 		t.Fatalf("expected duplicate key error, got: %v", err)
 	}
@@ -506,27 +562,27 @@ func TestCredentialFlagString(t *testing.T) {
 }
 
 func TestParseCLIArgsProfileDelete(t *testing.T) {
-	var stderr bytes.Buffer
-	cfg, err := ParseArgs([]string{"profile", "delete", "gcp:default"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	cmd, err := ParseArgs([]string{"profile", "delete", "gcp:default"}, &stdout, &stderr)
 	if err != nil {
 		t.Fatalf("ParseArgs returned error: %v", err)
 	}
-	if cfg.DefaultSubcommand != ProfileDelete || cfg.Profile != "gcp:default" {
-		t.Errorf("unexpected profile delete config: %+v", cfg)
+	if cmd.Profile.Subcommand != ProfileDelete || cmd.Profile.Key != "gcp:default" {
+		t.Errorf("unexpected profile delete config: %+v", cmd)
 	}
 }
 
 func TestParseCLIArgsProfileDeleteMissingKey(t *testing.T) {
-	var stderr bytes.Buffer
-	_, err := ParseArgs([]string{"profile", "delete"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{"profile", "delete"}, &stdout, &stderr)
 	if err == nil || !strings.Contains(err.Error(), "profile key required") {
 		t.Fatalf("expected missing key error, got: %v", err)
 	}
 }
 
 func TestParseCLIArgsProfileDeleteRejectsExtraArgs(t *testing.T) {
-	var stderr bytes.Buffer
-	_, err := ParseArgs([]string{"profile", "delete", "gcp:default", "extra"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{"profile", "delete", "gcp:default", "extra"}, &stdout, &stderr)
 	if err == nil {
 		t.Fatal("expected too many arguments error")
 	}
@@ -536,27 +592,27 @@ func TestParseCLIArgsProfileDeleteRejectsExtraArgs(t *testing.T) {
 }
 
 func TestParseCLIArgsProfileUse(t *testing.T) {
-	var stderr bytes.Buffer
-	cfg, err := ParseArgs([]string{"profile", "use", "gcp:default"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	cmd, err := ParseArgs([]string{"profile", "use", "gcp:default"}, &stdout, &stderr)
 	if err != nil {
 		t.Fatalf("ParseArgs returned error: %v", err)
 	}
-	if cfg.DefaultSubcommand != ProfileUse || cfg.Profile != "gcp:default" {
-		t.Errorf("unexpected profile use config: %+v", cfg)
+	if cmd.Profile.Subcommand != ProfileUse || cmd.Profile.Key != "gcp:default" {
+		t.Errorf("unexpected profile use config: %+v", cmd)
 	}
 }
 
 func TestParseCLIArgsProfileUseMissingKey(t *testing.T) {
-	var stderr bytes.Buffer
-	_, err := ParseArgs([]string{"profile", "use"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{"profile", "use"}, &stdout, &stderr)
 	if err == nil || !strings.Contains(err.Error(), "profile key required") {
 		t.Fatalf("expected missing key error, got: %v", err)
 	}
 }
 
 func TestParseCLIArgsProfileUseRejectsExtraArgs(t *testing.T) {
-	var stderr bytes.Buffer
-	_, err := ParseArgs([]string{"profile", "use", "gcp:default", "extra"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{"profile", "use", "gcp:default", "extra"}, &stdout, &stderr)
 	if err == nil {
 		t.Fatal("expected too many arguments error")
 	}
@@ -566,27 +622,27 @@ func TestParseCLIArgsProfileUseRejectsExtraArgs(t *testing.T) {
 }
 
 func TestParseCLIArgsProfileGet(t *testing.T) {
-	var stderr bytes.Buffer
-	cfg, err := ParseArgs([]string{"profile", "get", "gcp:default"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	cmd, err := ParseArgs([]string{"profile", "get", "gcp:default"}, &stdout, &stderr)
 	if err != nil {
 		t.Fatalf("ParseArgs returned error: %v", err)
 	}
-	if cfg.DefaultSubcommand != ProfileGet || cfg.Profile != "gcp:default" {
-		t.Errorf("unexpected profile get config: %+v", cfg)
+	if cmd.Profile.Subcommand != ProfileGet || cmd.Profile.Key != "gcp:default" {
+		t.Errorf("unexpected profile get config: %+v", cmd)
 	}
 }
 
 func TestParseCLIArgsProfileGetMissingKey(t *testing.T) {
-	var stderr bytes.Buffer
-	_, err := ParseArgs([]string{"profile", "get"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{"profile", "get"}, &stdout, &stderr)
 	if err == nil || !strings.Contains(err.Error(), "profile key required") {
 		t.Fatalf("expected missing key error, got: %v", err)
 	}
 }
 
 func TestParseCLIArgsProfileGetRejectsExtraArgs(t *testing.T) {
-	var stderr bytes.Buffer
-	_, err := ParseArgs([]string{"profile", "get", "gcp:default", "extra"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{"profile", "get", "gcp:default", "extra"}, &stdout, &stderr)
 	if err == nil {
 		t.Fatal("expected too many arguments error")
 	}
@@ -596,77 +652,77 @@ func TestParseCLIArgsProfileGetRejectsExtraArgs(t *testing.T) {
 }
 
 func TestParseCLIArgsProfileUnsupportedSubcommand(t *testing.T) {
-	var stderr bytes.Buffer
-	_, err := ParseArgs([]string{"profile", "rename"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{"profile", "rename"}, &stdout, &stderr)
 	if err == nil || !strings.Contains(err.Error(), "unknown profile subcommand") {
 		t.Fatalf("expected unsupported subcommand error, got: %v", err)
 	}
 }
 
 func TestParseCLIArgsProfileSet(t *testing.T) {
-	var stderr bytes.Buffer
-	cfg, err := ParseArgs([]string{"profile", "set", "gcp:default", "--voice", "en-US-Chirp3-HD-Kore"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	cmd, err := ParseArgs([]string{"profile", "set", "gcp:default", "--voice", "en-US-Chirp3-HD-Kore"}, &stdout, &stderr)
 	if err != nil {
 		t.Fatalf("ParseArgs returned error: %v", err)
 	}
-	if cfg.Mode != ModeProfile || cfg.DefaultSubcommand != ProfileSet {
-		t.Errorf("unexpected mode/subcommand: %+v", cfg)
+	if cmd.Mode != ModeProfile || cmd.Profile.Subcommand != ProfileSet {
+		t.Errorf("unexpected mode/subcommand: %+v", cmd)
 	}
-	if cfg.Profile != "gcp:default" {
-		t.Errorf("expected profile gcp:default, got %q", cfg.Profile)
+	if cmd.Profile.Key != "gcp:default" {
+		t.Errorf("expected profile gcp:default, got %q", cmd.Profile.Key)
 	}
-	if cfg.DefaultVoice != "en-US-Chirp3-HD-Kore" {
-		t.Errorf("expected voice en-US-Chirp3-HD-Kore, got %q", cfg.DefaultVoice)
+	if cmd.Profile.Set.Voice != "en-US-Chirp3-HD-Kore" {
+		t.Errorf("expected voice en-US-Chirp3-HD-Kore, got %q", cmd.Profile.Set.Voice)
 	}
 }
 
 func TestParseCLIArgsProfileSetWithLang(t *testing.T) {
-	var stderr bytes.Buffer
-	cfg, err := ParseArgs([]string{"profile", "set", "gcp:default", "--voice", "en-US-Chirp3-HD-Kore", "--lang", "en-US"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	cmd, err := ParseArgs([]string{"profile", "set", "gcp:default", "--voice", "en-US-Chirp3-HD-Kore", "--lang", "en-US"}, &stdout, &stderr)
 	if err != nil {
 		t.Fatalf("ParseArgs returned error: %v", err)
 	}
-	if cfg.DefaultVoice != "en-US-Chirp3-HD-Kore" {
-		t.Errorf("expected voice en-US-Chirp3-HD-Kore, got %q", cfg.DefaultVoice)
+	if cmd.Profile.Set.Voice != "en-US-Chirp3-HD-Kore" {
+		t.Errorf("expected voice en-US-Chirp3-HD-Kore, got %q", cmd.Profile.Set.Voice)
 	}
-	if cfg.DefaultLang != "en-US" {
-		t.Errorf("expected lang en-US, got %q", cfg.DefaultLang)
+	if cmd.Profile.Set.Lang != "en-US" {
+		t.Errorf("expected lang en-US, got %q", cmd.Profile.Set.Lang)
 	}
 }
 
 func TestParseCLIArgsProfileSetShorthandFlags(t *testing.T) {
-	var stderr bytes.Buffer
-	cfg, err := ParseArgs([]string{"profile", "set", "gcp:default", "-v", "en-US-Chirp3-HD-Kore", "-l", "en-US"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	cmd, err := ParseArgs([]string{"profile", "set", "gcp:default", "-v", "en-US-Chirp3-HD-Kore", "-l", "en-US"}, &stdout, &stderr)
 	if err != nil {
 		t.Fatalf("ParseArgs returned error: %v", err)
 	}
-	if cfg.DefaultVoice != "en-US-Chirp3-HD-Kore" {
-		t.Errorf("expected voice en-US-Chirp3-HD-Kore, got %q", cfg.DefaultVoice)
+	if cmd.Profile.Set.Voice != "en-US-Chirp3-HD-Kore" {
+		t.Errorf("expected voice en-US-Chirp3-HD-Kore, got %q", cmd.Profile.Set.Voice)
 	}
-	if cfg.DefaultLang != "en-US" {
-		t.Errorf("expected lang en-US, got %q", cfg.DefaultLang)
+	if cmd.Profile.Set.Lang != "en-US" {
+		t.Errorf("expected lang en-US, got %q", cmd.Profile.Set.Lang)
 	}
 }
 
 func TestParseCLIArgsProfileSetMissingKey(t *testing.T) {
-	var stderr bytes.Buffer
-	_, err := ParseArgs([]string{"profile", "set"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{"profile", "set"}, &stdout, &stderr)
 	if err == nil || !strings.Contains(err.Error(), "profile key required") {
 		t.Fatalf("expected missing key error, got: %v", err)
 	}
 }
 
 func TestParseCLIArgsProfileSetMissingFlags(t *testing.T) {
-	var stderr bytes.Buffer
-	_, err := ParseArgs([]string{"profile", "set", "gcp:default"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{"profile", "set", "gcp:default"}, &stdout, &stderr)
 	if err == nil || !strings.Contains(err.Error(), "at least one flag required") {
 		t.Fatalf("expected at least one flag error, got: %v", err)
 	}
 }
 
 func TestParseCLIArgsProfileSetRejectsExtraArgs(t *testing.T) {
-	var stderr bytes.Buffer
-	_, err := ParseArgs([]string{"profile", "set", "gcp:default", "--voice", "en-US-Chirp3-HD-Kore", "extra"}, &stderr)
+	var stdout, stderr bytes.Buffer
+	_, err := ParseArgs([]string{"profile", "set", "gcp:default", "--voice", "en-US-Chirp3-HD-Kore", "extra"}, &stdout, &stderr)
 	if err == nil || !strings.Contains(err.Error(), "unexpected arguments") {
 		t.Fatalf("expected unexpected arguments error, got: %v", err)
 	}
