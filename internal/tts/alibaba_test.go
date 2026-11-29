@@ -160,10 +160,10 @@ func TestAlibabaCreateTokenSendsSignedQuery(t *testing.T) {
 	defer srv.Close()
 
 	c := newAlibabaTestClient(t, srv)
-	req := SynthRequest{Text: "hi", LanguageCode: "zh-CN", AudioEncoding: AudioEncodingMP3}
+	req := SynthRequest{Text: "hi", LanguageCode: "zh-CN"}
 	for i := 0; i < 3; i++ {
-		if _, err := c.SynthesizeRequest(context.Background(), req); err != nil {
-			t.Fatalf("SynthesizeRequest #%d: %v", i, err)
+		if _, err := c.Synthesize(context.Background(), req); err != nil {
+			t.Fatalf("Synthesize #%d: %v", i, err)
 		}
 	}
 	if n := atomic.LoadInt32(&tokenCalls); n != 1 {
@@ -180,7 +180,7 @@ func TestAlibabaCreateTokenErrorStatus(t *testing.T) {
 	defer srv.Close()
 
 	c := newAlibabaTestClient(t, srv)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{Text: "hi", LanguageCode: "zh-CN", VoiceName: "xiaoyun", AudioEncoding: AudioEncodingMP3})
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "hi", LanguageCode: "zh-CN", VoiceName: "xiaoyun"})
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -204,7 +204,7 @@ func TestAlibabaCreateTokenEmptyID(t *testing.T) {
 	defer srv.Close()
 
 	c := newAlibabaTestClient(t, srv)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{Text: "hi", VoiceName: "xiaoyun", AudioEncoding: AudioEncodingMP3})
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "hi", VoiceName: "xiaoyun"})
 	if err == nil || !strings.Contains(err.Error(), "empty Token.Id") {
 		t.Fatalf("expected empty Token.Id error, got: %v", err)
 	}
@@ -223,9 +223,9 @@ func TestAlibabaSynthesizeSuccessReturnsBytes(t *testing.T) {
 	defer srv.Close()
 
 	c := newAlibabaTestClient(t, srv)
-	got, err := c.SynthesizeRequest(context.Background(), SynthRequest{Text: "你好", LanguageCode: "zh-CN", AudioEncoding: AudioEncodingMP3})
+	got, err := c.Synthesize(context.Background(), SynthRequest{Text: "你好", LanguageCode: "zh-CN"})
 	if err != nil {
-		t.Fatalf("SynthesizeRequest: %v", err)
+		t.Fatalf("Synthesize: %v", err)
 	}
 	if string(got) != string(audio) {
 		t.Fatalf("audio mismatch: got %q", got)
@@ -275,9 +275,9 @@ func TestAlibabaSynthesizeSendsExactRequest(t *testing.T) {
 	defer srv.Close()
 
 	c := newAlibabaTestClient(t, srv)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{Text: "Hello from the test", LanguageCode: "en-GB", VoiceName: "harry", AudioEncoding: AudioEncodingMP3})
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "Hello from the test", LanguageCode: "en-GB", VoiceName: "harry"})
 	if err != nil {
-		t.Fatalf("SynthesizeRequest: %v", err)
+		t.Fatalf("Synthesize: %v", err)
 	}
 }
 
@@ -294,7 +294,7 @@ func TestAlibabaSynthesizeGatewayErrorNon2xx(t *testing.T) {
 	defer srv.Close()
 
 	c := newAlibabaTestClient(t, srv)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{Text: "hi", VoiceName: "xiaoyun", AudioEncoding: AudioEncodingMP3})
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "hi", VoiceName: "xiaoyun"})
 	want := "tts request failed with status 401: Gateway:ACCESS_DENIED:The token is invalid (service status 40000001, task_id 8bae3613dfc54ebfa811a17d8a7a1234)"
 	if err == nil || err.Error() != want {
 		t.Fatalf("expected %q, got: %v", want, err)
@@ -313,7 +313,7 @@ func TestAlibabaSynthesizeGatewayErrorOn200JSON(t *testing.T) {
 	defer srv.Close()
 
 	c := newAlibabaTestClient(t, srv)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{Text: "hi", VoiceName: "xiaoyun", AudioEncoding: AudioEncodingMP3})
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "hi", VoiceName: "xiaoyun"})
 	if err == nil {
 		t.Fatal("expected error for JSON body on 200")
 	}
@@ -335,7 +335,7 @@ func TestAlibabaSynthesizeNon2xxPlainBodyFallsBack(t *testing.T) {
 	defer srv.Close()
 
 	c := newAlibabaTestClient(t, srv)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{Text: "hi", VoiceName: "xiaoyun", AudioEncoding: AudioEncodingMP3})
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "hi", VoiceName: "xiaoyun"})
 	if err == nil || err.Error() != "tts request failed with status 502" {
 		t.Fatalf("expected status-only error, got: %v", err)
 	}
@@ -354,7 +354,7 @@ func TestAlibabaSynthesizeUnexpectedContentTypeIncludesBodyPreview(t *testing.T)
 	defer srv.Close()
 
 	c := newAlibabaTestClient(t, srv)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{Text: "hi", VoiceName: "xiaoyun", AudioEncoding: AudioEncodingMP3})
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "hi", VoiceName: "xiaoyun"})
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -377,7 +377,7 @@ func TestAlibabaSynthesizeRequiresVoiceForNonDefaultLanguage(t *testing.T) {
 	defer srv.Close()
 
 	c := newAlibabaTestClient(t, srv)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{Text: "hi", LanguageCode: "en-US", AudioEncoding: AudioEncodingMP3})
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "hi", LanguageCode: "en-US"})
 	if err == nil || !strings.Contains(err.Error(), "--voice") {
 		t.Fatalf("expected an error asking for --voice, got: %v", err)
 	}
@@ -392,7 +392,7 @@ func TestAlibabaSynthesizeRejectsTextOverDocumentedLimit(t *testing.T) {
 	c := newAlibabaTestClient(t, srv)
 	// 301 multi-byte runes: the limit counts characters, not bytes.
 	text := strings.Repeat("你", alibabaMaxTextChars+1)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{Text: text, VoiceName: "xiaoyun", AudioEncoding: AudioEncodingMP3})
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: text, VoiceName: "xiaoyun"})
 	if err == nil || !strings.Contains(err.Error(), "at most 300 characters") || !strings.Contains(err.Error(), "got 301") {
 		t.Fatalf("expected text-limit error, got: %v", err)
 	}
@@ -412,7 +412,7 @@ func TestAlibabaSynthesizeAcceptsTextAtDocumentedLimit(t *testing.T) {
 	c := newAlibabaTestClient(t, srv)
 	// Exactly 300 runes, more than 300 bytes.
 	text := strings.Repeat("你", alibabaMaxTextChars)
-	if _, err := c.SynthesizeRequest(context.Background(), SynthRequest{Text: text, VoiceName: "xiaoyun", AudioEncoding: AudioEncodingMP3}); err != nil {
+	if _, err := c.Synthesize(context.Background(), SynthRequest{Text: text, VoiceName: "xiaoyun"}); err != nil {
 		t.Fatalf("300-character text must be accepted: %v", err)
 	}
 }
@@ -422,7 +422,7 @@ func TestAlibabaCreateTokenTransportErrorHidesSignedQuery(t *testing.T) {
 	c := newAlibabaTestClient(t, srv)
 	srv.Close() // connection refused on the first token call
 
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{Text: "hi", VoiceName: "xiaoyun", AudioEncoding: AudioEncodingMP3})
+	_, err := c.Synthesize(context.Background(), SynthRequest{Text: "hi", VoiceName: "xiaoyun"})
 	if err == nil {
 		t.Fatal("expected transport error")
 	}
@@ -434,14 +434,6 @@ func TestAlibabaCreateTokenTransportErrorHidesSignedQuery(t *testing.T) {
 		if strings.Contains(msg, secret) {
 			t.Errorf("error leaks %q: %s", secret, msg)
 		}
-	}
-}
-
-func TestAlibabaSynthesizeRejectsNonMP3Encoding(t *testing.T) {
-	c := NewAlibabaClient("id", "secret", "appkey", "cn-shanghai", nil)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{Text: "hi", VoiceName: "xiaoyun", AudioEncoding: "LINEAR16"})
-	if err == nil || !strings.Contains(err.Error(), "MP3") {
-		t.Fatalf("expected unsupported encoding error, got: %v", err)
 	}
 }
 
@@ -514,16 +506,15 @@ func TestAlibabaListVoicesEmptyLanguageReturnsAll(t *testing.T) {
 }
 
 func TestAlibabaDefaultVoice(t *testing.T) {
-	c := NewAlibabaClient("id", "secret", "appkey", "cn-shanghai", nil)
-	if got := c.DefaultVoice("zh-CN"); got != "xiaoyun" {
-		t.Fatalf("DefaultVoice(zh-CN) = %q", got)
+	if got := alibabaSpec.DefaultVoiceFor("zh-CN"); got != "xiaoyun" {
+		t.Fatalf("DefaultVoiceFor(zh-CN) = %q", got)
 	}
-	if got := c.DefaultVoice("ZH-cn"); got != "xiaoyun" {
-		t.Fatalf("DefaultVoice(ZH-cn) = %q, want case-insensitive match", got)
+	if got := alibabaSpec.DefaultVoiceFor("ZH-cn"); got != "xiaoyun" {
+		t.Fatalf("DefaultVoiceFor(ZH-cn) = %q, want case-insensitive match", got)
 	}
 	for _, lang := range []string{"en-US", "en-GB", "ja-JP", ""} {
-		if got := c.DefaultVoice(lang); got != "" {
-			t.Errorf("DefaultVoice(%q) = %q, want empty", lang, got)
+		if got := alibabaSpec.DefaultVoiceFor(lang); got != "" {
+			t.Errorf("DefaultVoiceFor(%q) = %q, want empty", lang, got)
 		}
 	}
 	if alibabaSpec.DefaultVoice != "xiaoyun" || alibabaSpec.DefaultLang != "zh-CN" {
@@ -634,9 +625,9 @@ func TestAlibabaSpecNewBuildsClientAndConsumesEveryCredential(t *testing.T) {
 	c.metaBaseURL = srv.URL
 	c.gatewayBaseURL = srv.URL
 	c.httpClient = srv.Client()
-	got, err := p.SynthesizeRequest(context.Background(), SynthRequest{Text: "hi", LanguageCode: "zh-CN", AudioEncoding: AudioEncodingMP3})
+	got, err := p.Synthesize(context.Background(), SynthRequest{Text: "hi", LanguageCode: "zh-CN"})
 	if err != nil || string(got) != "ok" {
-		t.Fatalf("SynthesizeRequest via Spec.New client: %q, %v", got, err)
+		t.Fatalf("Synthesize via Spec.New client: %q, %v", got, err)
 	}
 }
 
@@ -665,10 +656,10 @@ func TestAlibabaTokenRefreshesWhenExpired(t *testing.T) {
 	defer srv.Close()
 
 	c := newAlibabaTestClient(t, srv)
-	req := SynthRequest{Text: "hi", VoiceName: "xiaoyun", AudioEncoding: AudioEncodingMP3}
+	req := SynthRequest{Text: "hi", VoiceName: "xiaoyun"}
 	for i := 0; i < 2; i++ {
-		if _, err := c.SynthesizeRequest(context.Background(), req); err != nil {
-			t.Fatalf("SynthesizeRequest #%d: %v", i, err)
+		if _, err := c.Synthesize(context.Background(), req); err != nil {
+			t.Fatalf("Synthesize #%d: %v", i, err)
 		}
 	}
 	if n := atomic.LoadInt32(&tokenCalls); n != 2 {

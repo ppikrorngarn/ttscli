@@ -146,14 +146,13 @@ func TestAzureClientSynthesizeSuccess(t *testing.T) {
 	defer srv.Close()
 
 	c := newAzureTestClient(t, srv)
-	got, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text:          "hello",
-		LanguageCode:  "en-US",
-		VoiceName:     "en-US-JennyNeural",
-		AudioEncoding: AudioEncodingMP3,
+	got, err := c.Synthesize(context.Background(), SynthRequest{
+		Text:         "hello",
+		LanguageCode: "en-US",
+		VoiceName:    "en-US-JennyNeural",
 	})
 	if err != nil {
-		t.Fatalf("SynthesizeRequest returned error: %v", err)
+		t.Fatalf("Synthesize returned error: %v", err)
 	}
 	if string(got) != string(audio) {
 		t.Fatalf("unexpected audio payload: %q", string(got))
@@ -203,14 +202,13 @@ func TestAzureClientSynthesizeRequestPayload(t *testing.T) {
 	defer srv.Close()
 
 	c := newAzureTestClient(t, srv)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text:          `Tom & Jerry <3 "quotes"`,
-		LanguageCode:  "en-GB",
-		VoiceName:     "en-GB-RyanNeural",
-		AudioEncoding: AudioEncodingMP3,
+	_, err := c.Synthesize(context.Background(), SynthRequest{
+		Text:         `Tom & Jerry <3 "quotes"`,
+		LanguageCode: "en-GB",
+		VoiceName:    "en-GB-RyanNeural",
 	})
 	if err != nil {
-		t.Fatalf("SynthesizeRequest returned error: %v", err)
+		t.Fatalf("Synthesize returned error: %v", err)
 	}
 }
 
@@ -230,13 +228,12 @@ func TestAzureClientSynthesizeUsesDefaultVoiceWhenEmpty(t *testing.T) {
 	defer srv.Close()
 
 	c := newAzureTestClient(t, srv)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text:          "hi",
-		LanguageCode:  "en-us",
-		AudioEncoding: AudioEncodingMP3,
+	_, err := c.Synthesize(context.Background(), SynthRequest{
+		Text:         "hi",
+		LanguageCode: "en-us",
 	})
 	if err != nil {
-		t.Fatalf("SynthesizeRequest returned error: %v", err)
+		t.Fatalf("Synthesize returned error: %v", err)
 	}
 }
 
@@ -256,13 +253,12 @@ func TestAzureClientSynthesizeDerivesLangFromVoice(t *testing.T) {
 	defer srv.Close()
 
 	c := newAzureTestClient(t, srv)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text:          "สวัสดี",
-		VoiceName:     "th-TH-PremwadeeNeural",
-		AudioEncoding: AudioEncodingMP3,
+	_, err := c.Synthesize(context.Background(), SynthRequest{
+		Text:      "สวัสดี",
+		VoiceName: "th-TH-PremwadeeNeural",
 	})
 	if err != nil {
-		t.Fatalf("SynthesizeRequest returned error: %v", err)
+		t.Fatalf("Synthesize returned error: %v", err)
 	}
 }
 
@@ -274,29 +270,15 @@ func TestAzureClientSynthesizeRequiresVoiceForOtherLanguages(t *testing.T) {
 	defer srv.Close()
 
 	c := newAzureTestClient(t, srv)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text:          "hallo",
-		LanguageCode:  "de-DE",
-		AudioEncoding: AudioEncodingMP3,
+	_, err := c.Synthesize(context.Background(), SynthRequest{
+		Text:         "hallo",
+		LanguageCode: "de-DE",
 	})
 	if err == nil || !strings.Contains(err.Error(), "--voice") || !strings.Contains(err.Error(), "de-DE") {
 		t.Fatalf("expected a --voice hint mentioning the language, got: %v", err)
 	}
 	if called {
 		t.Fatal("no request must be sent when the voice is missing")
-	}
-}
-
-func TestAzureClientSynthesizeRejectsOtherEncodings(t *testing.T) {
-	c := NewAzureClient("k", "eastus", nil)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text:          "hi",
-		LanguageCode:  "en-US",
-		VoiceName:     "en-US-JennyNeural",
-		AudioEncoding: "OGG_OPUS",
-	})
-	if err == nil || !strings.Contains(err.Error(), "unsupported audio encoding") {
-		t.Fatalf("expected unsupported encoding error, got: %v", err)
 	}
 }
 
@@ -308,8 +290,8 @@ func TestAzureClientSynthesizeErrorStatusEmptyBody(t *testing.T) {
 	defer srv.Close()
 
 	c := newAzureTestClient(t, srv)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text: "hello", LanguageCode: "en-US", VoiceName: "en-US-JennyNeural", AudioEncoding: AudioEncodingMP3,
+	_, err := c.Synthesize(context.Background(), SynthRequest{
+		Text: "hello", LanguageCode: "en-US", VoiceName: "en-US-JennyNeural",
 	})
 	want := "tts request failed with status 401"
 	if err == nil || err.Error() != want {
@@ -327,8 +309,8 @@ func TestAzureClientSynthesizeErrorStatusPlainText(t *testing.T) {
 	defer srv.Close()
 
 	c := newAzureTestClient(t, srv)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text: "hello", LanguageCode: "en-US", VoiceName: "en-US-NopeNeural", AudioEncoding: AudioEncodingMP3,
+	_, err := c.Synthesize(context.Background(), SynthRequest{
+		Text: "hello", LanguageCode: "en-US", VoiceName: "en-US-NopeNeural",
 	})
 	want := "tts request failed with status 400: Unsupported voice en-US-NopeNeural."
 	if err == nil || err.Error() != want {
@@ -346,8 +328,8 @@ func TestAzureClientSynthesizeErrorStatusJSONMessage(t *testing.T) {
 	defer srv.Close()
 
 	c := newAzureTestClient(t, srv)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text: "hello", LanguageCode: "en-US", VoiceName: "en-US-JennyNeural", AudioEncoding: AudioEncodingMP3,
+	_, err := c.Synthesize(context.Background(), SynthRequest{
+		Text: "hello", LanguageCode: "en-US", VoiceName: "en-US-JennyNeural",
 	})
 	want := "tts request failed with status 429: Rate limit is exceeded."
 	if err == nil || err.Error() != want {
@@ -364,8 +346,8 @@ func TestAzureClientSynthesizeErrorStatusTruncatesLongBody(t *testing.T) {
 	defer srv.Close()
 
 	c := newAzureTestClient(t, srv)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text: "hello", LanguageCode: "en-US", VoiceName: "en-US-JennyNeural", AudioEncoding: AudioEncodingMP3,
+	_, err := c.Synthesize(context.Background(), SynthRequest{
+		Text: "hello", LanguageCode: "en-US", VoiceName: "en-US-JennyNeural",
 	})
 	if err == nil {
 		t.Fatal("expected status error")
@@ -386,8 +368,8 @@ func TestAzureClientSynthesizeNonAudioBodyOnSuccess(t *testing.T) {
 	defer srv.Close()
 
 	c := newAzureTestClient(t, srv)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text: "hello", LanguageCode: "en-US", VoiceName: "en-US-JennyNeural", AudioEncoding: AudioEncodingMP3,
+	_, err := c.Synthesize(context.Background(), SynthRequest{
+		Text: "hello", LanguageCode: "en-US", VoiceName: "en-US-JennyNeural",
 	})
 	if err == nil || !strings.Contains(err.Error(), "non-audio response") || !strings.Contains(err.Error(), "Sign in to continue") {
 		t.Fatalf("expected non-audio error with body preview, got: %v", err)
@@ -402,8 +384,8 @@ func TestAzureClientSynthesizeEmptyBodyOnSuccess(t *testing.T) {
 	defer srv.Close()
 
 	c := newAzureTestClient(t, srv)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text: "hello", LanguageCode: "en-US", VoiceName: "en-US-JennyNeural", AudioEncoding: AudioEncodingMP3,
+	_, err := c.Synthesize(context.Background(), SynthRequest{
+		Text: "hello", LanguageCode: "en-US", VoiceName: "en-US-JennyNeural",
 	})
 	if err == nil || !strings.Contains(err.Error(), "empty audio") {
 		t.Fatalf("expected empty audio error, got: %v", err)
@@ -424,8 +406,8 @@ func TestAzureClientSynthesizeHTTPCallError(t *testing.T) {
 		}),
 	})
 
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text: "hello", LanguageCode: "en-US", VoiceName: "en-US-JennyNeural", AudioEncoding: AudioEncodingMP3,
+	_, err := c.Synthesize(context.Background(), SynthRequest{
+		Text: "hello", LanguageCode: "en-US", VoiceName: "en-US-JennyNeural",
 	})
 	if err == nil || !strings.Contains(err.Error(), "http call") {
 		t.Fatalf("expected http call error, got: %v", err)
@@ -564,7 +546,6 @@ func TestAzureClientListVoicesErrorStatus(t *testing.T) {
 }
 
 func TestAzureClientDefaultVoice(t *testing.T) {
-	c := NewAzureClient("k", "eastus", nil)
 	cases := map[string]string{
 		"en-US": "en-US-JennyNeural",
 		"en-us": "en-US-JennyNeural",
@@ -574,12 +555,9 @@ func TestAzureClientDefaultVoice(t *testing.T) {
 		"":      "",
 	}
 	for lang, want := range cases {
-		if got := c.DefaultVoice(lang); got != want {
-			t.Fatalf("DefaultVoice(%q) = %q, want %q", lang, got, want)
+		if got := azureSpec.DefaultVoiceFor(lang); got != want {
+			t.Fatalf("DefaultVoiceFor(%q) = %q, want %q", lang, got, want)
 		}
-	}
-	if azureSpec.DefaultVoice != c.DefaultVoice(azureSpec.DefaultLang) {
-		t.Fatalf("spec default voice %q disagrees with DefaultVoice(%q) = %q", azureSpec.DefaultVoice, azureSpec.DefaultLang, c.DefaultVoice(azureSpec.DefaultLang))
 	}
 }
 
@@ -639,11 +617,11 @@ func TestAzureSpecNewBuildsWorkingClient(t *testing.T) {
 	}
 
 	c.baseURL = srv.URL
-	got, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text: "hi", LanguageCode: "en-US", AudioEncoding: AudioEncodingMP3,
+	got, err := c.Synthesize(context.Background(), SynthRequest{
+		Text: "hi", LanguageCode: "en-US",
 	})
 	if err != nil {
-		t.Fatalf("SynthesizeRequest returned error: %v", err)
+		t.Fatalf("Synthesize returned error: %v", err)
 	}
 	if string(got) != "mp3" {
 		t.Fatalf("unexpected audio: %q", got)

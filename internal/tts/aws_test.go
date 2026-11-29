@@ -90,11 +90,11 @@ func TestAWSSynthesizeSuccess(t *testing.T) {
 	defer srv.Close()
 
 	c := newTestAWSClient(t, srv)
-	got, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text: "hello", LanguageCode: "en-US", VoiceName: "Joanna", AudioEncoding: AudioEncodingMP3,
+	got, err := c.Synthesize(context.Background(), SynthRequest{
+		Text: "hello", LanguageCode: "en-US", VoiceName: "Joanna",
 	})
 	if err != nil {
-		t.Fatalf("SynthesizeRequest returned error: %v", err)
+		t.Fatalf("Synthesize returned error: %v", err)
 	}
 	if string(got) != string(audio) {
 		t.Fatalf("unexpected audio payload: %q", string(got))
@@ -126,11 +126,11 @@ func TestAWSSynthesizeRequestShape(t *testing.T) {
 
 	c := newTestAWSClient(t, srv)
 	// "en-gb" must reach Polly as "en-GB": LanguageCode is a case-sensitive enum.
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text: "hello world", LanguageCode: "en-gb", VoiceName: "Amy", AudioEncoding: AudioEncodingMP3,
+	_, err := c.Synthesize(context.Background(), SynthRequest{
+		Text: "hello world", LanguageCode: "en-gb", VoiceName: "Amy",
 	})
 	if err != nil {
-		t.Fatalf("SynthesizeRequest returned error: %v", err)
+		t.Fatalf("Synthesize returned error: %v", err)
 	}
 
 	want := awsSynthesizeRequest{OutputFormat: "mp3", Text: "hello world", VoiceID: "Amy", LanguageCode: "en-GB", Engine: "neural"}
@@ -189,8 +189,8 @@ func TestAWSSynthesizeErrorStatusIncludesMessageAndType(t *testing.T) {
 	defer srv.Close()
 
 	c := newTestAWSClient(t, srv)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text: "hello", LanguageCode: "en-US", VoiceName: "Joanna", AudioEncoding: AudioEncodingMP3,
+	_, err := c.Synthesize(context.Background(), SynthRequest{
+		Text: "hello", LanguageCode: "en-US", VoiceName: "Joanna",
 	})
 	want := "tts request failed with status 403: The security token included in the request is invalid. (UnrecognizedClientException)"
 	if err == nil || err.Error() != want {
@@ -209,8 +209,8 @@ func TestAWSSynthesizeErrorTypeFallsBackToBodyType(t *testing.T) {
 	defer srv.Close()
 
 	c := newTestAWSClient(t, srv)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text: "hello", LanguageCode: "en-US", VoiceName: "Joanna", AudioEncoding: AudioEncodingMP3,
+	_, err := c.Synthesize(context.Background(), SynthRequest{
+		Text: "hello", LanguageCode: "en-US", VoiceName: "Joanna",
 	})
 	want := "tts request failed with status 400: The SSML you provided is invalid. (InvalidSsmlException)"
 	if err == nil || err.Error() != want {
@@ -262,8 +262,8 @@ func TestAWSSynthesizeErrorStatusWithoutJSONBody(t *testing.T) {
 	defer srv.Close()
 
 	c := newTestAWSClient(t, srv)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text: "hello", LanguageCode: "en-US", VoiceName: "Joanna", AudioEncoding: AudioEncodingMP3,
+	_, err := c.Synthesize(context.Background(), SynthRequest{
+		Text: "hello", LanguageCode: "en-US", VoiceName: "Joanna",
 	})
 	if err == nil || err.Error() != "tts request failed with status 500" {
 		t.Fatalf("expected status-only error, got: %v", err)
@@ -291,11 +291,11 @@ func TestAWSSynthesizeFallsBackToStandardEngine(t *testing.T) {
 	defer srv.Close()
 
 	c := newTestAWSClient(t, srv)
-	got, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text: "hallo", LanguageCode: "de-DE", VoiceName: "Hans", AudioEncoding: AudioEncodingMP3,
+	got, err := c.Synthesize(context.Background(), SynthRequest{
+		Text: "hallo", LanguageCode: "de-DE", VoiceName: "Hans",
 	})
 	if err != nil {
-		t.Fatalf("SynthesizeRequest returned error: %v", err)
+		t.Fatalf("Synthesize returned error: %v", err)
 	}
 	if string(got) != "standard-mp3" {
 		t.Fatalf("unexpected audio: %q", got)
@@ -319,10 +319,10 @@ func TestAWSSynthesizeFallsBackOnMessageOnly(t *testing.T) {
 	defer srv.Close()
 
 	c := newTestAWSClient(t, srv)
-	if _, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text: "hallo", LanguageCode: "de-DE", VoiceName: "Hans", AudioEncoding: AudioEncodingMP3,
+	if _, err := c.Synthesize(context.Background(), SynthRequest{
+		Text: "hallo", LanguageCode: "de-DE", VoiceName: "Hans",
 	}); err != nil {
-		t.Fatalf("SynthesizeRequest returned error: %v", err)
+		t.Fatalf("Synthesize returned error: %v", err)
 	}
 	if calls != 2 {
 		t.Fatalf("expected 2 calls, got %d", calls)
@@ -338,8 +338,8 @@ func TestAWSSynthesizeDoesNotRetryOtherErrors(t *testing.T) {
 	defer srv.Close()
 
 	c := newTestAWSClient(t, srv)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text: "hello", LanguageCode: "en-US", VoiceName: "Joanna", AudioEncoding: AudioEncodingMP3,
+	_, err := c.Synthesize(context.Background(), SynthRequest{
+		Text: "hello", LanguageCode: "en-US", VoiceName: "Joanna",
 	})
 	if err == nil || !strings.Contains(err.Error(), "status 400") || !strings.Contains(err.Error(), "TextLengthExceededException") {
 		t.Fatalf("unexpected error: %v", err)
@@ -364,10 +364,10 @@ func TestAWSSynthesizeUsesDefaultVoiceForDefaultLang(t *testing.T) {
 	defer srv.Close()
 
 	c := newTestAWSClient(t, srv)
-	if _, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text: "hello", LanguageCode: "en-US", AudioEncoding: AudioEncodingMP3,
+	if _, err := c.Synthesize(context.Background(), SynthRequest{
+		Text: "hello", LanguageCode: "en-US",
 	}); err != nil {
-		t.Fatalf("SynthesizeRequest returned error: %v", err)
+		t.Fatalf("Synthesize returned error: %v", err)
 	}
 }
 
@@ -378,8 +378,8 @@ func TestAWSSynthesizeRequiresVoiceForOtherLang(t *testing.T) {
 	defer srv.Close()
 
 	c := newTestAWSClient(t, srv)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text: "hallo", LanguageCode: "de-DE", AudioEncoding: AudioEncodingMP3,
+	_, err := c.Synthesize(context.Background(), SynthRequest{
+		Text: "hallo", LanguageCode: "de-DE",
 	})
 	if err == nil || !strings.Contains(err.Error(), "ttscli voices --lang de-DE") || !strings.Contains(err.Error(), "--voice") {
 		t.Fatalf("expected guidance error, got: %v", err)
@@ -394,8 +394,8 @@ func TestAWSSynthesizeRejectsNonAudioBody(t *testing.T) {
 	defer srv.Close()
 
 	c := newTestAWSClient(t, srv)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text: "hello", LanguageCode: "en-US", VoiceName: "Joanna", AudioEncoding: AudioEncodingMP3,
+	_, err := c.Synthesize(context.Background(), SynthRequest{
+		Text: "hello", LanguageCode: "en-US", VoiceName: "Joanna",
 	})
 	if err == nil || !strings.Contains(err.Error(), `application/json`) || !strings.Contains(err.Error(), `{"unexpected":"json body"}`) {
 		t.Fatalf("expected non-audio error with body preview, got: %v", err)
@@ -409,21 +409,11 @@ func TestAWSSynthesizeRejectsEmptyBody(t *testing.T) {
 	defer srv.Close()
 
 	c := newTestAWSClient(t, srv)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text: "hello", LanguageCode: "en-US", VoiceName: "Joanna", AudioEncoding: AudioEncodingMP3,
+	_, err := c.Synthesize(context.Background(), SynthRequest{
+		Text: "hello", LanguageCode: "en-US", VoiceName: "Joanna",
 	})
 	if err == nil || !strings.Contains(err.Error(), "empty audio stream") {
 		t.Fatalf("expected empty body error, got: %v", err)
-	}
-}
-
-func TestAWSSynthesizeRejectsUnsupportedEncoding(t *testing.T) {
-	c := NewAWSClient("a", "b", "us-east-1", nil)
-	_, err := c.SynthesizeRequest(context.Background(), SynthRequest{
-		Text: "hello", LanguageCode: "en-US", VoiceName: "Joanna", AudioEncoding: "OGG_OPUS",
-	})
-	if err == nil || !strings.Contains(err.Error(), "unsupported audio encoding") {
-		t.Fatalf("expected unsupported encoding error, got: %v", err)
 	}
 }
 
@@ -568,7 +558,6 @@ func TestAWSListVoicesInvalidJSON(t *testing.T) {
 }
 
 func TestAWSDefaultVoice(t *testing.T) {
-	c := NewAWSClient("a", "b", "us-east-1", nil)
 	cases := map[string]string{
 		"en-US": "Joanna",
 		"en-us": "Joanna",
@@ -578,8 +567,8 @@ func TestAWSDefaultVoice(t *testing.T) {
 		"":      "",
 	}
 	for lang, want := range cases {
-		if got := c.DefaultVoice(lang); got != want {
-			t.Fatalf("DefaultVoice(%q) = %q, want %q", lang, got, want)
+		if got := awsSpec.DefaultVoiceFor(lang); got != want {
+			t.Fatalf("DefaultVoiceFor(%q) = %q, want %q", lang, got, want)
 		}
 	}
 }

@@ -112,23 +112,13 @@ func (c *IBMClient) Name() string {
 	return "ibm"
 }
 
-// DefaultVoice returns the service's own default voice for US English. For
-// every other language it returns "", and SynthesizeRequest then picks a voice
-// for the requested language itself (see resolveVoice).
-func (c *IBMClient) DefaultVoice(langCode string) string {
-	if strings.EqualFold(langCode, ibmSpec.DefaultLang) {
-		return ibmSpec.DefaultVoice
-	}
-	return ""
-}
-
-// SynthesizeRequest performs POST {url}/v1/synthesize and returns raw MP3 bytes.
+// Synthesize performs POST {url}/v1/synthesize and returns raw MP3 bytes.
 // req.LanguageCode is not sent: the service has no language parameter and IBM
 // voices are language-specific, so the voice name alone selects the language.
 // When no voice is given for a language other than en-US, a voice for that
 // language is looked up first, because the service would otherwise fall back
 // to its en-US default and read the text in the wrong language.
-func (c *IBMClient) SynthesizeRequest(ctx context.Context, req SynthRequest) ([]byte, error) {
+func (c *IBMClient) Synthesize(ctx context.Context, req SynthRequest) ([]byte, error) {
 	payload, err := json.Marshal(ibmSynthesizeRequest{Text: req.Text})
 	if err != nil {
 		return nil, fmt.Errorf("marshal request: %w", err)

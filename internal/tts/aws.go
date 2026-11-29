@@ -124,27 +124,13 @@ func (c *AWSClient) Name() string {
 	return "aws"
 }
 
-// DefaultVoice returns Joanna for US English. Polly has no language-wide
-// default voice, so other languages return "" and the caller must pick one
-// from ListVoices.
-func (c *AWSClient) DefaultVoice(langCode string) string {
-	if strings.EqualFold(langCode, awsSpec.DefaultLang) {
-		return awsSpec.DefaultVoice
-	}
-	return ""
-}
-
-func (c *AWSClient) SynthesizeRequest(ctx context.Context, req SynthRequest) ([]byte, error) {
-	if req.AudioEncoding != AudioEncodingMP3 {
-		return nil, fmt.Errorf("unsupported audio encoding %q: Amazon Polly provider only produces %s", req.AudioEncoding, AudioEncodingMP3)
-	}
-
+func (c *AWSClient) Synthesize(ctx context.Context, req SynthRequest) ([]byte, error) {
 	// Polly's LanguageCode is a case-sensitive enum (en-US, not en-us).
 	languageCode := normalizeAWSLanguageCode(req.LanguageCode)
 
 	voiceID := req.VoiceName
 	if voiceID == "" {
-		voiceID = c.DefaultVoice(languageCode)
+		voiceID = awsSpec.DefaultVoiceFor(languageCode)
 	}
 	if voiceID == "" {
 		return nil, fmt.Errorf("no voice selected for language %q and Amazon Polly requires one: run `ttscli voices --lang %s` and pass --voice <name>", languageCode, languageCode)

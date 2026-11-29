@@ -37,22 +37,14 @@ type Spec struct {
 	New func(creds map[string]string, httpClient *http.Client) (Provider, error)
 }
 
-var gcpSpec = Spec{
-	Name:        "gcp",
-	DisplayName: "Google Cloud Text-to-Speech",
-	Credentials: []CredentialField{
-		{
-			Key:    "apiKey",
-			Prompt: "Enter your Google Cloud API key: ",
-			Help:   "Create one in Google Cloud Console under APIs & Services > Credentials and restrict it to the Cloud Text-to-Speech API",
-			Secret: true,
-		},
-	},
-	DefaultLang:  "en-US",
-	DefaultVoice: "en-US-Neural2-F",
-	New: func(creds map[string]string, httpClient *http.Client) (Provider, error) {
-		return NewGCPClient(creds["apiKey"], httpClient), nil
-	},
+// DefaultVoiceFor returns the spec's default voice when lang matches the
+// spec's default language, ignoring case, and "" otherwise. A voice for any
+// other language must be picked by the caller (see the voices command).
+func (s Spec) DefaultVoiceFor(lang string) string {
+	if strings.EqualFold(lang, s.DefaultLang) {
+		return s.DefaultVoice
+	}
+	return ""
 }
 
 // registry holds every implemented provider keyed by Spec.Name.
