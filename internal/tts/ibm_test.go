@@ -665,10 +665,43 @@ func TestIBMSpecNewConsumesEveryCredentialKey(t *testing.T) {
 }
 
 func TestIBMSpecNewRejectsInvalidURL(t *testing.T) {
-	for _, bad := range []string{"not a url", "api.us-south.text-to-speech.watson.cloud.ibm.com/instances/abc", "ftp://example.com"} {
+	for _, bad := range []string{"not a url", "api.us-south.text-to-speech.watson.cloud.ibm.com/instances/abc", "ftp://example.com", "http://example.com"} {
 		_, err := ibmSpec.New(map[string]string{"apiKey": "k", "url": bad}, nil)
 		if err == nil {
 			t.Fatalf("expected error for url %q", bad)
+		}
+	}
+}
+
+func TestValidateIBMServiceURL(t *testing.T) {
+	cases := []struct {
+		url     string
+		wantErr bool
+	}{
+		{"https://api.us-south.text-to-speech.watson.cloud.ibm.com/instances/abc", false},
+		{"https://example.com", false},
+		{"http://localhost", false},
+		{"http://localhost:8080/instances/abc", false},
+		{"http://LOCALHOST:8080", false},
+		{"http://127.0.0.1", false},
+		{"http://127.0.0.1:9000/instances/abc", false},
+		{"http://127.0.0.2", false},
+		{"http://[::1]:9000", false},
+		{"http://example.com", true},
+		{"http://api.us-south.text-to-speech.watson.cloud.ibm.com/instances/abc", true},
+		{"http://192.168.1.10", true},
+		{"ftp://example.com", true},
+		{"example.com/instances/abc", true},
+		{"https://", true},
+		{"not a url", true},
+	}
+	for _, tc := range cases {
+		err := validateIBMServiceURL(tc.url)
+		if tc.wantErr && err == nil {
+			t.Fatalf("expected error for url %q", tc.url)
+		}
+		if !tc.wantErr && err != nil {
+			t.Fatalf("url %q rejected: %v", tc.url, err)
 		}
 	}
 }

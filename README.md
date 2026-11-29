@@ -325,7 +325,7 @@ ttscli profile create --provider alibaba --name work -c accessKeyId=ID -c access
 Provider notes:
 - **Amazon Polly**, **Azure** and **Alibaba** need a voice name for every language; `ttscli voices --lang <code>` lists them. Alibaba accepts at most 300 characters per request and ships a static voice list (no list API on the Alibaba side), so its credential checks (`setup`, `profile create`, `doctor`) obtain an access token instead of listing voices.
 - **Amazon Polly** tries the `neural` engine first and falls back to `standard`; generative-only voices are not reachable yet. Only long-term access keys are supported, not STS session tokens.
-- **IBM** voices are language-specific. Without `--voice`, ttscli picks the first voice IBM lists for the requested language.
+- **IBM** voices are language-specific. Without `--voice`, ttscli picks the first voice IBM lists for the requested language. The service `url` must use `https://`; plain `http://` is only accepted for loopback hosts (`localhost`, `127.0.0.1`, `::1`), since the API key is sent with every request.
 
 ### `profile set` Flags
 
