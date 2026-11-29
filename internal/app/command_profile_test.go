@@ -46,6 +46,48 @@ func TestRunProfileListNoProfiles(t *testing.T) {
 	}
 }
 
+func TestRunProfileListSortedOrder(t *testing.T) {
+	reset := stubAppDeps()
+	defer reset()
+
+	// Insertion order deliberately differs from sorted order so a map-range
+	// implementation would emit rows in a random order.
+	loadConfig = func() (config.Config, error) {
+		return config.Config{
+			ActiveProvider: "gcp",
+			ActiveProfile:  "default",
+			Profiles: map[string]config.Profile{
+				"gcp:work":    {Provider: "gcp", Name: "work"},
+				"azure:team":  {Provider: "azure", Name: "team"},
+				"gcp:default": {Provider: "gcp", Name: "default"},
+				"aws:backup":  {Provider: "aws", Name: "backup"},
+			},
+		}, nil
+	}
+
+	var stdout bytes.Buffer
+	if err := runProfileList(&stdout); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	out := stdout.String()
+
+	// Rows must appear in ascending profile-key order. Each key occurs only in
+	// its own row (the footer uses <provider:name> placeholders), so comparing
+	// byte offsets is a reliable ordering check.
+	wantOrder := []string{"aws:backup", "azure:team", "gcp:default", "gcp:work"}
+	prev := -1
+	for _, key := range wantOrder {
+		idx := strings.Index(out, key)
+		if idx < 0 {
+			t.Fatalf("expected profile key %q in output, got: %q", key, out)
+		}
+		if idx <= prev {
+			t.Errorf("profile key %q out of order (index %d, previous %d); want ascending %v\noutput: %q", key, idx, prev, wantOrder, out)
+		}
+		prev = idx
+	}
+}
+
 func TestRunProfileCommandDispatch(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
@@ -418,6 +460,42 @@ func TestRunProfileDeleteActiveSwitchesToRemaining(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), "Switched active profile to: gcp:work") {
 		t.Errorf("expected switch message, got: %q", stdout.String())
+	}
+}
+
+func TestRunProfileDeleteActiveSwitchesToLowestKey(t *testing.T) {
+	reset := stubAppDeps()
+	defer reset()
+
+	// Several profiles remain after deleting the active one; the switch must
+	// pick the lowest key deterministically, not an arbitrary map entry.
+	loadConfig = func() (config.Config, error) {
+		return config.Config{
+			ActiveProvider: "gcp",
+			ActiveProfile:  "default",
+			Profiles: map[string]config.Profile{
+				"gcp:default": {Provider: "gcp", Name: "default"},
+				"gcp:work":    {Provider: "gcp", Name: "work"},
+				"azure:team":  {Provider: "azure", Name: "team"},
+				"aws:backup":  {Provider: "aws", Name: "backup"},
+			},
+		}, nil
+	}
+	var saved config.Config
+	saveConfig = func(cfg config.Config) error {
+		saved = cfg
+		return nil
+	}
+
+	var stdout bytes.Buffer
+	if err := runProfileDelete(cli.Config{Profile: "gcp:default"}, &stdout); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if saved.ActiveProvider != "aws" || saved.ActiveProfile != "backup" {
+		t.Errorf("expected active profile switched to aws:backup (lowest remaining key), got %s:%s", saved.ActiveProvider, saved.ActiveProfile)
+	}
+	if !strings.Contains(stdout.String(), "Switched active profile to: aws:backup") {
+		t.Errorf("expected switch message for aws:backup, got: %q", stdout.String())
 	}
 }
 

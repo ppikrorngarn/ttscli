@@ -258,9 +258,9 @@ Prefer managing profiles via the `ttscli profile` subcommands (see [Command Refe
 - `ttscli setup`: Interactive first-run setup (picks a provider and creates its first profile).
 - `ttscli doctor`: Health checks (config, profiles, API connectivity, playback). Returns non-zero when checks fail.
 - `ttscli completion <bash|zsh|fish>`: Prints shell completion script to stdout.
-- `ttscli profile list`: List all configured profiles.
+- `ttscli profile list`: List all configured profiles, sorted by profile key.
 - `ttscli profile create`: Create a new profile with provider credentials.
-- `ttscli profile delete <provider:name>`: Delete a profile.
+- `ttscli profile delete <provider:name>`: Delete a profile. If it was the active one, the remaining profile with the lowest key becomes active.
 - `ttscli profile use <provider:name>`: Set the active profile.
 - `ttscli profile get <provider:name>`: Show profile details.
 - `ttscli profile set <provider:name>`: Update default voice and/or language for an existing profile.

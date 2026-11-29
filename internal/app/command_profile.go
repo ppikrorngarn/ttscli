@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"io"
+	"sort"
 	"strings"
 
 	"github.com/ppikrorngarn/ttscli/internal/cli"
@@ -48,7 +49,13 @@ func runProfileList(stdout io.Writer) error {
 	fmt.Fprintln(stdout)
 	fmt.Fprintln(stdout, "PROFILE KEY      PROVIDER   NAME       DEFAULT VOICE        LANG")
 	fmt.Fprintln(stdout, "──────────────── ───────── ───────── ───────────────────── ────────")
-	for key, profile := range appCfg.Profiles {
+	keys := make([]string, 0, len(appCfg.Profiles))
+	for key := range appCfg.Profiles {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		profile := appCfg.Profiles[key]
 		isActive := ""
 		if appCfg.IsActive(profile) {
 			isActive = " ✓"
