@@ -28,7 +28,6 @@ func runSetupCommand(stdout, stderr io.Writer) error {
 	fmt.Fprintln(stdout)
 
 	profileName := "default"
-	profileKey := spec.Name + ":" + profileName
 
 	if len(appCfg.Profiles) > 0 {
 		fmt.Fprintln(stdout, "You already have profiles configured.")
@@ -41,12 +40,15 @@ func runSetupCommand(stdout, stderr io.Writer) error {
 			profileName = "default"
 		}
 
-		var buildErr error
+		var (
+			profileKey string
+			buildErr   error
+		)
 		profileKey, _, profileName, buildErr = config.BuildProfileKey(spec.Name, profileName)
 		if buildErr != nil {
 			return buildErr
 		}
-		if _, exists := appCfg.Profiles[profileKey]; exists {
+		if _, err := appCfg.Lookup(profileKey); err == nil {
 			fmt.Fprintf(stdout, "Profile '%s' already exists.\n", profileKey)
 			fmt.Fprintf(stdout, "Tip: Use 'ttscli profile use %s' to activate it.\n", profileKey)
 			return nil
@@ -82,44 +84,12 @@ func runSetupCommand(stdout, stderr io.Writer) error {
 	fmt.Fprintln(stdout)
 	fmt.Fprintln(stdout, "Validating API key and voice configuration...")
 
-	profile := config.Profile{
-		Provider:    spec.Name,
-		Name:        profileName,
-		Credentials: creds,
-		Defaults: map[string]string{
-			"lang":  lang,
-			"voice": voice,
-		},
-	}
-
-	provider, err := newProvider(profile)
+	profileKey, profile, isActive, err := createProfile(spec, profileName, creds, map[string]string{
+		"lang":  lang,
+		"voice": voice,
+	})
 	if err != nil {
-		return fmt.Errorf("create provider: %w", err)
-	}
-
-	ctx, stop := newAppCtx()
-	defer stop()
-
-	if err := provider.CheckCredentials(ctx); err != nil {
-		return fmt.Errorf("validate provider: %w", err)
-	}
-
-	voices, err := provider.ListVoices(ctx, lang)
-	if err != nil {
-		return fmt.Errorf("list voices: %w", err)
-	}
-	if !voiceExists(voice, voices) {
-		return fmt.Errorf("voice '%s' is not available for language '%s'. Run 'ttscli voices --lang %s' to see available voices", voice, lang, lang)
-	}
-
-	appCfg.Profiles[profileKey] = profile
-	if appCfg.ActiveProvider == "" && appCfg.ActiveProfile == "" {
-		appCfg.ActiveProvider = spec.Name
-		appCfg.ActiveProfile = profileName
-	}
-
-	if err := saveConfig(appCfg); err != nil {
-		return fmt.Errorf("save config: %w", err)
+		return err
 	}
 
 	fmt.Fprintln(stdout)
@@ -129,6 +99,12 @@ func runSetupCommand(stdout, stderr io.Writer) error {
 	}
 	if runCheck {
 		fmt.Fprintln(stdout, "Running sound check...")
+		provider, err := newProvider(profile)
+		if err != nil {
+			return fmt.Errorf("create provider: %w", err)
+		}
+		ctx, stop := newAppCtx()
+		defer stop()
 		req := tts.SynthRequest{
 			Text:         setupSoundCheckText,
 			LanguageCode: lang,
@@ -159,7 +135,7 @@ func runSetupCommand(stdout, stderr io.Writer) error {
 	for _, line := range credentialLines(profile) {
 		fmt.Fprintf(stdout, "  %-10s %s\n", line.label+":", line.value)
 	}
-	if appCfg.ActiveProvider == spec.Name && appCfg.ActiveProfile == profileName {
+	if isActive {
 		fmt.Fprintln(stdout, "  Status:    Active")
 	}
 	fmt.Fprintln(stdout)

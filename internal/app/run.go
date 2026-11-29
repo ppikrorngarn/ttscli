@@ -50,10 +50,10 @@ func Run(args []string, stdout, stderr io.Writer) error {
 		}
 	} else {
 		// Use active profile from config
-		if appCfg.ActiveProvider == "" || appCfg.ActiveProfile == "" {
+		profileKey = appCfg.ActiveKey()
+		if profileKey == "" {
 			return fmt.Errorf("no active profile set. Run 'ttscli profile use <provider:name>' or use --profile flag")
 		}
-		profileKey = appCfg.ActiveProvider + ":" + appCfg.ActiveProfile
 	}
 
 	// Get the profile

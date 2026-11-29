@@ -301,9 +301,11 @@ Prefer managing profiles via the `ttscli profile` subcommands (see [Command Refe
 | `--name` | string | `""` | Required. Unique profile name (e.g., `default`, `work`). Alias: `-n`. |
 | `--api-key` | string | `""` | API key for the provider. Shorthand for `--credential apiKey=KEY`. Alias: `-k`. |
 | `--credential` | `key=value` | none | Any credential the provider declares; repeat for several (e.g. `-c region=eastus`). Alias: `-c`. |
-| `--voice` | string | `""` | Optional default voice to seed into the profile. Alias: `-v`. |
+| `--voice` | string | `""` | Optional default voice to seed into the profile. Must exist for the provider's default language; validated at creation. Alias: `-v`. |
 
 Every credential the chosen provider declares must be supplied. Passing the same key through both `--api-key` and `--credential` is an error.
+
+`setup` and `profile create` share one creation path: credentials are validated against the provider, a requested default voice must exist for the validation language (the profile's default language, or the provider's default language for `profile create`), and the first profile created becomes the active one. To use a voice for a different language, create the profile first and then set both with `ttscli profile set <provider:name> --lang <code> --voice <name>`.
 
 #### Provider credentials
 
@@ -460,8 +462,10 @@ internal/cli/        Argument parsing. Owns the Config struct and all mode/subco
 internal/app/        Command handlers (setup, doctor, profile, completion) and the voices table.
                      Orchestrates the run flow: parse args -> resolve profile -> create provider
                      via the registry -> execute. Knows no provider by name.
-internal/config/     JSON config file I/O. Profile CRUD. Two-step path resolution (local next
-                     to the binary, falling back to the user config directory).
+internal/config/     JSON config file I/O and profile CRUD as Config methods (Lookup,
+                     AddProfile, DeleteProfile, SetActive, ActiveKey, IsActive). Two-step
+                     path resolution (local next to the binary, falling back to the user
+                     config directory).
 internal/player/     Cross-platform audio playback. macOS: afplay. Linux: mpg123/paplay/ffplay.
                      Windows: mpg123 or ffplay (requires install).
 internal/tts/        Provider interface and shared types (provider.go), the provider registry

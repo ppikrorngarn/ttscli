@@ -624,3 +624,105 @@ func TestRunProfileSetInvalidFormat(t *testing.T) {
 		t.Fatalf("expected invalid profile key error, got: %v", err)
 	}
 }
+
+func TestRunProfileCreateValidatesDefaultVoice(t *testing.T) {
+	reset := stubAppDeps()
+	defer reset()
+
+	loadConfig = func() (config.Config, error) {
+		return config.Config{Profiles: map[string]config.Profile{}}, nil
+	}
+	var askedLang string
+	newProvider = func(profile config.Profile) (tts.Provider, error) {
+		return &fakeTTSClient{
+			listVoicesFn: func(ctx context.Context, lang string) ([]tts.Voice, error) {
+				askedLang = lang
+				return []tts.Voice{{Name: "en-US-Neural2-F"}}, nil
+			},
+		}, nil
+	}
+	saveCalled := false
+	saveConfig = func(config.Config) error { saveCalled = true; return nil }
+
+	cfg := cli.Config{Provider: "gcp", ProfileName: "work", APIKey: "test-key", DefaultVoice: "xx-XX-NotReal"}
+	err := runProfileCreate(cfg, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "not available") {
+		t.Fatalf("expected voice not available error, got: %v", err)
+	}
+	if askedLang != "en-US" {
+		t.Errorf("expected voice validated against provider default lang en-US, got %q", askedLang)
+	}
+	if saveCalled {
+		t.Error("expected config not to be saved when voice validation fails")
+	}
+}
+
+func TestRunProfileCreateStoresValidatedVoice(t *testing.T) {
+	reset := stubAppDeps()
+	defer reset()
+
+	loadConfig = func() (config.Config, error) {
+		return config.Config{Profiles: map[string]config.Profile{}}, nil
+	}
+	newProvider = func(profile config.Profile) (tts.Provider, error) {
+		return &fakeTTSClient{
+			listVoicesFn: func(ctx context.Context, lang string) ([]tts.Voice, error) {
+				return []tts.Voice{{Name: "en-US-Neural2-F"}}, nil
+			},
+		}, nil
+	}
+	var saved config.Config
+	saveConfig = func(cfg config.Config) error { saved = cfg; return nil }
+
+	cfg := cli.Config{Provider: "gcp", ProfileName: "work", APIKey: "test-key", DefaultVoice: "en-US-Neural2-F"}
+	if err := runProfileCreate(cfg, &bytes.Buffer{}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got := saved.Profiles["gcp:work"].Defaults["voice"]; got != "en-US-Neural2-F" {
+		t.Errorf("expected validated voice stored, got %q", got)
+	}
+}
+
+func TestRunProfileCreateSetsActiveWhenNone(t *testing.T) {
+	reset := stubAppDeps()
+	defer reset()
+
+	loadConfig = func() (config.Config, error) {
+		return config.Config{Profiles: map[string]config.Profile{}}, nil
+	}
+	var saved config.Config
+	saveConfig = func(cfg config.Config) error { saved = cfg; return nil }
+
+	var stdout bytes.Buffer
+	cfg := cli.Config{Provider: "gcp", ProfileName: "work", APIKey: "test-key"}
+	if err := runProfileCreate(cfg, &stdout); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if saved.ActiveProvider != "gcp" || saved.ActiveProfile != "work" {
+		t.Errorf("expected first profile to become active, got %s:%s", saved.ActiveProvider, saved.ActiveProfile)
+	}
+	if !strings.Contains(stdout.String(), "Profile set as active.") {
+		t.Errorf("expected active confirmation, got: %q", stdout.String())
+	}
+}
+
+func TestRunProfileCreateKeepsExistingActive(t *testing.T) {
+	reset := stubAppDeps()
+	defer reset()
+
+	// stubAppDeps config has gcp:default active.
+	var saved config.Config
+	saveConfig = func(cfg config.Config) error { saved = cfg; return nil }
+
+	var stdout bytes.Buffer
+	cfg := cli.Config{Provider: "gcp", ProfileName: "work", APIKey: "test-key"}
+	if err := runProfileCreate(cfg, &stdout); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if saved.ActiveProvider != "gcp" || saved.ActiveProfile != "default" {
+		t.Errorf("expected active profile to stay gcp:default, got %s:%s", saved.ActiveProvider, saved.ActiveProfile)
+	}
+	if strings.Contains(stdout.String(), "Profile set as active.") {
+		t.Errorf("expected no active confirmation, got: %q", stdout.String())
+	}
+}

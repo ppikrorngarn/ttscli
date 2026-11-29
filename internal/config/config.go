@@ -149,6 +149,87 @@ func GetProfile(cfg Config, profileKey string) (Profile, error) {
 	return profile, nil
 }
 
+// ActiveKey returns the "provider:name" key of the active profile, or "" when
+// no active profile is set.
+func (c Config) ActiveKey() string {
+	if c.ActiveProvider == "" || c.ActiveProfile == "" {
+		return ""
+	}
+	return c.ActiveProvider + ":" + c.ActiveProfile
+}
+
+// IsActive reports whether p is the active profile.
+func (c Config) IsActive(p Profile) bool {
+	return c.ActiveKey() != "" && p.Provider == c.ActiveProvider && p.Name == c.ActiveProfile
+}
+
+// Lookup validates rawKey and returns the profile stored under it.
+func (c Config) Lookup(rawKey string) (Profile, error) {
+	key, _, _, err := ParseProfileKey(rawKey)
+	if err != nil {
+		return Profile{}, err
+	}
+	profile, ok := c.Profiles[key]
+	if !ok {
+		return Profile{}, fmt.Errorf("profile %q not found. Run 'ttscli profile list' to see available profiles", key)
+	}
+	return profile, nil
+}
+
+// AddProfile stores p under its "provider:name" key and makes it the active
+// profile when none is set. It returns the stored key.
+func (c *Config) AddProfile(p Profile) (string, error) {
+	key, provider, name, err := BuildProfileKey(p.Provider, p.Name)
+	if err != nil {
+		return "", err
+	}
+	if _, exists := c.Profiles[key]; exists {
+		return "", fmt.Errorf("profile %q already exists", key)
+	}
+	p.Provider = provider
+	p.Name = name
+	if c.Profiles == nil {
+		c.Profiles = make(map[string]Profile)
+	}
+	c.Profiles[key] = p
+	if c.ActiveProvider == "" && c.ActiveProfile == "" {
+		c.ActiveProvider = provider
+		c.ActiveProfile = name
+	}
+	return key, nil
+}
+
+// DeleteProfile removes the profile stored under key. When the deleted
+// profile was the active one, the active selection is cleared and another
+// remaining profile, if any, is promoted.
+func (c *Config) DeleteProfile(key string) error {
+	if _, err := c.Lookup(key); err != nil {
+		return err
+	}
+	delete(c.Profiles, key)
+	if c.ActiveKey() == key {
+		c.ActiveProvider = ""
+		c.ActiveProfile = ""
+		for _, p := range c.Profiles {
+			c.ActiveProvider = p.Provider
+			c.ActiveProfile = p.Name
+			break
+		}
+	}
+	return nil
+}
+
+// SetActive makes the profile stored under key the active one.
+func (c *Config) SetActive(key string) error {
+	profile, err := c.Lookup(key)
+	if err != nil {
+		return err
+	}
+	c.ActiveProvider = profile.Provider
+	c.ActiveProfile = profile.Name
+	return nil
+}
+
 func ParseProfileKey(raw string) (key, provider, name string, err error) {
 	parts := strings.Split(raw, ":")
 	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
