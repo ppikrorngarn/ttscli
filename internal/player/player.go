@@ -1,6 +1,7 @@
 package player
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -22,7 +23,9 @@ var (
 	runCommand     = func(cmd *exec.Cmd) error { return cmd.Run() }
 )
 
-func PlayAudio(audioBytes []byte, stdout, stderr io.Writer) error {
+// PlayAudio plays audioBytes with the platform player. The player command is
+// bound to ctx, so cancelling ctx (Ctrl-C, SIGTERM) stops playback.
+func PlayAudio(ctx context.Context, audioBytes []byte, stdout, stderr io.Writer) error {
 	tmpFile, err := createTempFile("", tempAudioPattern)
 	if err != nil {
 		return fmt.Errorf("create temp file: %w", err)
@@ -42,7 +45,7 @@ func PlayAudio(audioBytes []byte, stdout, stderr io.Writer) error {
 		return fmt.Errorf("close temp file: %w", err)
 	}
 
-	cmd, err := playCommand(currentGOOS(), tmpFilePath, lookPathCmd)
+	cmd, err := playCommand(ctx, currentGOOS(), tmpFilePath, lookPathCmd)
 	if err != nil {
 		return fmt.Errorf("build player command: %w", err)
 	}
@@ -95,7 +98,7 @@ func Detect(goos string, lookPath func(file string) (string, error)) (string, []
 	return "", nil, errors.New(missing)
 }
 
-func buildPlayCommand(goos, filePath string, lookPath func(file string) (string, error)) (*exec.Cmd, error) {
+func buildPlayCommand(ctx context.Context, goos, filePath string, lookPath func(file string) (string, error)) (*exec.Cmd, error) {
 	name, args, err := Detect(goos, lookPath)
 	if err != nil {
 		return nil, err
@@ -103,5 +106,5 @@ func buildPlayCommand(goos, filePath string, lookPath func(file string) (string,
 	cmdArgs := make([]string, 0, len(args)+1)
 	cmdArgs = append(cmdArgs, args...)
 	cmdArgs = append(cmdArgs, filePath)
-	return exec.Command(name, cmdArgs...), nil
+	return exec.CommandContext(ctx, name, cmdArgs...), nil
 }

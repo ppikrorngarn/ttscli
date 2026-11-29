@@ -3,6 +3,8 @@ package app
 import (
 	"bufio"
 	"bytes"
+	"errors"
+	"io"
 	"strings"
 	"testing"
 
@@ -53,6 +55,28 @@ func TestPromptLineTrimsWhitespace(t *testing.T) {
 	}
 }
 
+func TestPromptLineEOF(t *testing.T) {
+	reader := bufio.NewReader(strings.NewReader(""))
+	got, err := promptLine(reader, &bytes.Buffer{}, "Enter: ")
+	if !errors.Is(err, io.EOF) {
+		t.Fatalf("expected io.EOF when nothing was read, got %v (value %q)", err, got)
+	}
+	if got != "" {
+		t.Errorf("expected empty value, got %q", got)
+	}
+}
+
+func TestPromptLineEOFAfterPartialLine(t *testing.T) {
+	reader := bufio.NewReader(strings.NewReader("n")) // typed, then Ctrl-D without Enter
+	got, err := promptLine(reader, &bytes.Buffer{}, "")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got != "n" {
+		t.Errorf("expected partial line to be returned, got %q", got)
+	}
+}
+
 func TestPromptYesNoAcceptsYes(t *testing.T) {
 	for _, input := range []string{"y\n", "Y\n", "yes\n", "YES\n"} {
 		reader := bufio.NewReader(strings.NewReader(input))
@@ -99,6 +123,27 @@ func TestPromptYesNoInvalidThenValid(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), "Please enter 'y' for yes or 'n' for no.") {
 		t.Error("expected retry message to be printed")
+	}
+}
+
+func TestPromptYesNoEOFAbortsInsteadOfDefault(t *testing.T) {
+	for _, defaultYes := range []bool{true, false} {
+		reader := bufio.NewReader(strings.NewReader("")) // Ctrl-D at the prompt
+		got, err := promptYesNo(reader, &bytes.Buffer{}, "?", defaultYes)
+		if !errors.Is(err, io.EOF) {
+			t.Errorf("defaultYes=%v: expected io.EOF abort, got %v", defaultYes, err)
+		}
+		if got {
+			t.Errorf("defaultYes=%v: expected false on EOF, got true", defaultYes)
+		}
+	}
+}
+
+func TestPromptYesNoEOFAfterInvalidInput(t *testing.T) {
+	reader := bufio.NewReader(strings.NewReader("maybe\n")) // invalid answer, then Ctrl-D
+	got, err := promptYesNo(reader, &bytes.Buffer{}, "?", true)
+	if !errors.Is(err, io.EOF) || got {
+		t.Fatalf("expected io.EOF abort after invalid input, got %v (err: %v)", got, err)
 	}
 }
 

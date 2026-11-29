@@ -103,20 +103,24 @@ func runSetupCommand(stdout, stderr io.Writer) error {
 		if err != nil {
 			return fmt.Errorf("create provider: %w", err)
 		}
-		ctx, stop := newAppCtx()
-		defer stop()
 		req := tts.SynthRequest{
 			Text:         setupSoundCheckText,
 			LanguageCode: lang,
 			VoiceName:    voice,
 		}
+		// The signal context covers only synthesis and playback, so Ctrl-C
+		// keeps its default behaviour at the interactive prompts.
+		ctx, stop := newAppCtx()
 		audioBytes, err := provider.Synthesize(ctx, req)
 		if err != nil {
+			stop()
 			return fmt.Errorf("failed to synthesize sound check: %w", err)
 		}
 		fmt.Fprintln(stdout, "Playing audio...")
-		if err := playAudio(audioBytes, stdout, stderr); err != nil {
-			return fmt.Errorf("failed to play sound check: %w", err)
+		playErr := playAudio(ctx, audioBytes, stdout, stderr)
+		stop()
+		if playErr != nil {
+			return fmt.Errorf("failed to play sound check: %w", playErr)
 		}
 		fmt.Fprintln(stdout, "Sound check completed!")
 	}

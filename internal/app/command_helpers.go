@@ -24,7 +24,13 @@ func promptLine(reader *bufio.Reader, stdout io.Writer, prompt string) (string, 
 	if err != nil && err != io.EOF {
 		return "", err
 	}
-	return strings.TrimSpace(raw), nil
+	line := strings.TrimSpace(raw)
+	if err == io.EOF && line == "" {
+		// Nothing was read (e.g. Ctrl-D): report end of input instead of
+		// returning an empty line that callers would treat as the default.
+		return "", io.EOF
+	}
+	return line, nil
 }
 
 func promptPassword(reader *bufio.Reader, stdout io.Writer, prompt string) (string, error) {
@@ -41,6 +47,8 @@ func promptYesNo(reader *bufio.Reader, stdout io.Writer, prompt string, defaultY
 	for {
 		input, err := promptLine(reader, stdout, prompt)
 		if err != nil {
+			// End of input (Ctrl-D) aborts instead of accepting the default,
+			// which at the sound check prompt would start a billed synthesis.
 			return false, err
 		}
 		if input == "" {
