@@ -54,30 +54,54 @@ func PlayAudio(audioBytes []byte, stdout, stderr io.Writer) error {
 	return nil
 }
 
-func buildPlayCommand(goos, filePath string, lookPath func(file string) (string, error)) (*exec.Cmd, error) {
+// playerCandidate pairs an audio player binary with the arguments that must
+// precede the audio file path.
+type playerCandidate struct {
+	name string
+	args []string
+}
+
+// Detect reports the first available audio player for goos and the arguments
+// that precede the audio file path. It is the single source of truth for
+// player selection, shared by PlayAudio and the doctor command.
+func Detect(goos string, lookPath func(file string) (string, error)) (string, []string, error) {
+	var candidates []playerCandidate
+	var missing string
 	switch goos {
 	case "darwin":
-		return exec.Command("afplay", filePath), nil
+		candidates = []playerCandidate{{name: "afplay"}}
+		missing = "afplay command not found"
 	case "linux":
-		if _, err := lookPath("mpg123"); err == nil {
-			return exec.Command("mpg123", "-q", filePath), nil
+		candidates = []playerCandidate{
+			{name: "mpg123", args: []string{"-q"}},
+			{name: "paplay"},
+			{name: "ffplay", args: []string{"-nodisp", "-autoexit", "-loglevel", "quiet"}},
 		}
-		if _, err := lookPath("paplay"); err == nil {
-			return exec.Command("paplay", filePath), nil
-		}
-		if _, err := lookPath("ffplay"); err == nil {
-			return exec.Command("ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", filePath), nil
-		}
-		return nil, errors.New("no supported audio player found on Linux (try installing mpg123)")
+		missing = "no supported audio player found on Linux (requires mpg123, paplay, or ffplay)"
 	case "windows":
-		if _, err := lookPath("mpg123"); err == nil {
-			return exec.Command("mpg123", "-q", filePath), nil
+		candidates = []playerCandidate{
+			{name: "mpg123", args: []string{"-q"}},
+			{name: "ffplay", args: []string{"-nodisp", "-autoexit", "-loglevel", "quiet"}},
 		}
-		if _, err := lookPath("ffplay"); err == nil {
-			return exec.Command("ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", filePath), nil
-		}
-		return nil, errors.New("no supported audio player found on Windows (install ffplay via ffmpeg, or mpg123)")
+		missing = "no supported audio player found on Windows (requires mpg123 or ffplay)"
 	default:
-		return nil, fmt.Errorf("unsupported platform for audio playback: %s", goos)
+		return "", nil, fmt.Errorf("unsupported platform for audio playback: %s", goos)
 	}
+	for _, candidate := range candidates {
+		if _, err := lookPath(candidate.name); err == nil {
+			return candidate.name, candidate.args, nil
+		}
+	}
+	return "", nil, errors.New(missing)
+}
+
+func buildPlayCommand(goos, filePath string, lookPath func(file string) (string, error)) (*exec.Cmd, error) {
+	name, args, err := Detect(goos, lookPath)
+	if err != nil {
+		return nil, err
+	}
+	cmdArgs := make([]string, 0, len(args)+1)
+	cmdArgs = append(cmdArgs, args...)
+	cmdArgs = append(cmdArgs, filePath)
+	return exec.Command(name, cmdArgs...), nil
 }

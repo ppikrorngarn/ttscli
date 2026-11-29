@@ -83,6 +83,17 @@ func userPath() (string, error) {
 	return filepath.Join(baseDir, appDirName, configName), nil
 }
 
+// Exists reports whether a configuration file is present at the resolved
+// path. LoadConfig returns an empty config when no file exists, so callers
+// that need to tell "no config yet" from "readable config" use this probe.
+func Exists() (bool, error) {
+	path, err := Path()
+	if err != nil {
+		return false, err
+	}
+	return fileExists(path)
+}
+
 func LoadConfig() (Config, error) {
 	path, err := Path()
 	if err != nil {

@@ -91,6 +91,68 @@ func TestPathFallsBackToUserPathWhenLocalConfigMissing(t *testing.T) {
 	}
 }
 
+// Exists tests
+
+func TestExistsTrueWhenUserConfigPresent(t *testing.T) {
+	reset := stubConfigDeps()
+	defer reset()
+
+	userCfg := filepath.Join(string(filepath.Separator), "tmp", "usercfg", appDirName, configName)
+	fileExists = func(path string) (bool, error) {
+		return filepath.Clean(path) == filepath.Clean(userCfg), nil
+	}
+
+	exists, err := Exists()
+	if err != nil {
+		t.Fatalf("Exists returned error: %v", err)
+	}
+	if !exists {
+		t.Error("expected Exists to report the config file as present")
+	}
+}
+
+func TestExistsFalseWhenNoConfigFile(t *testing.T) {
+	reset := stubConfigDeps()
+	defer reset()
+
+	// fileExists returns false by default in stub.
+	exists, err := Exists()
+	if err != nil {
+		t.Fatalf("Exists returned error: %v", err)
+	}
+	if exists {
+		t.Error("expected Exists to report no config file")
+	}
+}
+
+func TestExistsPathError(t *testing.T) {
+	reset := stubConfigDeps()
+	defer reset()
+
+	userConfigDir = func() (string, error) {
+		return "", errors.New("config dir failed")
+	}
+
+	_, err := Exists()
+	if err == nil {
+		t.Fatal("expected error when the config path cannot be resolved")
+	}
+}
+
+func TestExistsStatError(t *testing.T) {
+	reset := stubConfigDeps()
+	defer reset()
+
+	fileExists = func(path string) (bool, error) {
+		return false, errors.New("permission denied")
+	}
+
+	_, err := Exists()
+	if err == nil {
+		t.Fatal("expected error when the config file cannot be statted")
+	}
+}
+
 // LoadConfig tests
 
 func TestLoadConfigFileNotFoundReturnsEmpty(t *testing.T) {
