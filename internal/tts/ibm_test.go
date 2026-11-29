@@ -494,6 +494,38 @@ func TestIBMClientListVoicesInvalidJSON(t *testing.T) {
 	}
 }
 
+func TestIBMClientCheckCredentialsSuccess(t *testing.T) {
+	c, srv := newIBMTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != ibmInstancePath+ibmPathVoices {
+			t.Fatalf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+		assertIBMBasicAuth(t, r)
+		// An empty voice list still proves the key was accepted.
+		fmt.Fprint(w, `{"voices":[]}`)
+	})
+	defer srv.Close()
+
+	if err := c.CheckCredentials(context.Background()); err != nil {
+		t.Fatalf("CheckCredentials returned error: %v", err)
+	}
+}
+
+func TestIBMClientCheckCredentialsErrorStatus(t *testing.T) {
+	c, srv := newIBMTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		assertIBMBasicAuth(t, r)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		fmt.Fprint(w, `{"code":401,"error":"Unauthorized: Access is denied due to invalid credentials.","code_description":"Unauthorized"}`)
+	})
+	defer srv.Close()
+
+	err := c.CheckCredentials(context.Background())
+	want := "tts request failed with status 401: Unauthorized: Access is denied due to invalid credentials."
+	if err == nil || err.Error() != want {
+		t.Fatalf("expected %q, got: %v", want, err)
+	}
+}
+
 func TestIBMClientDefaultVoice(t *testing.T) {
 	c := NewIBMClient("k", "https://example.com"+ibmInstancePath, nil)
 	if got := ibmSpec.DefaultVoiceFor("en-US"); got != "en-US_MichaelV3Voice" {

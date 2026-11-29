@@ -545,6 +545,38 @@ func TestAzureClientListVoicesErrorStatus(t *testing.T) {
 	}
 }
 
+func TestAzureClientCheckCredentialsSuccess(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != azurePathVoices {
+			t.Fatalf("unexpected request: %s %s", r.Method, r.URL.Path)
+		}
+		assertAzureAuthHeaders(t, r)
+		// An empty voice list still proves the key was accepted.
+		fmt.Fprint(w, `[]`)
+	}))
+	defer srv.Close()
+
+	c := newAzureTestClient(t, srv)
+	if err := c.CheckCredentials(context.Background()); err != nil {
+		t.Fatalf("CheckCredentials returned error: %v", err)
+	}
+}
+
+func TestAzureClientCheckCredentialsErrorStatus(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assertAzureAuthHeaders(t, r)
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer srv.Close()
+
+	c := newAzureTestClient(t, srv)
+	err := c.CheckCredentials(context.Background())
+	want := "tts request failed with status 401"
+	if err == nil || err.Error() != want {
+		t.Fatalf("expected %q, got: %v", want, err)
+	}
+}
+
 func TestAzureClientDefaultVoice(t *testing.T) {
 	cases := map[string]string{
 		"en-US": "en-US-JennyNeural",

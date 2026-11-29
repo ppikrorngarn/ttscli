@@ -120,7 +120,7 @@ This tool allows you to easily synthesize speech, save it to an MP3 file, or pla
    ```bash
    ttscli setup
    ```
-    This guided flow asks which provider to use (Enter picks `gcp`), then for that provider's credentials, a default language and a default voice, validates them, and can run a sound check.
+    This guided flow asks which provider to use (Enter picks `gcp`), then for that provider's credentials, a default language and a default voice, validates the credentials against the provider's API, and can run a sound check.
     Press Enter on language/voice prompts to use the provider's built-in defaults (see the table under "Provider credentials" below).
     **Note:** Secret inputs such as API keys are masked (hidden) as you type or paste.
 
@@ -144,7 +144,7 @@ If you use these tools often, add the same line to your shell profile.
 
 Providers are registered in `internal/tts/registry.go`. The app layer (`setup`, `profile`, `doctor`, `speak`) never names a provider; it reads everything from the provider's `Spec`. To add one:
 
-1. Implement the `tts.Provider` interface in a new file, e.g. `internal/tts/azure.go`, using plain `net/http` like `gcp.go` does. Reuse the shared HTTP helpers in `internal/tts/httpx.go` (default client, URL joining, request execution with a response size cap, body previews, audio content-type and language checks); the provider file should only add auth and error-body parsing.
+1. Implement the `tts.Provider` interface in a new file, e.g. `internal/tts/azure.go`, using plain `net/http` like `gcp.go` does. Reuse the shared HTTP helpers in `internal/tts/httpx.go` (default client, URL joining, request execution with a response size cap, body previews, audio content-type and language checks); the provider file should only add auth and error-body parsing. `CheckCredentials` must make a real authenticated API call: `setup`, `profile create` and `doctor` use it to validate credentials, and `ListVoices` alone is not enough (it can be a static table, as for `alibaba`).
 2. Add a `tts.Spec` for it to the `registry` map: name, display name, the credential fields it needs (each with a prompt, a help line and whether it is secret), default language and voice, and a constructor.
 3. Test it with `net/http/httptest` the way `gcp_test.go` does. `registry_test.go` shows how to exercise the registry with a fake provider.
 
@@ -323,7 +323,7 @@ ttscli profile create --provider alibaba --name work -c accessKeyId=ID -c access
 ```
 
 Provider notes:
-- **Amazon Polly**, **Azure** and **Alibaba** need a voice name for every language; `ttscli voices --lang <code>` lists them. Alibaba accepts at most 300 characters per request and ships a static voice list (no list API on the Alibaba side).
+- **Amazon Polly**, **Azure** and **Alibaba** need a voice name for every language; `ttscli voices --lang <code>` lists them. Alibaba accepts at most 300 characters per request and ships a static voice list (no list API on the Alibaba side), so its credential checks (`setup`, `profile create`, `doctor`) obtain an access token instead of listing voices.
 - **Amazon Polly** tries the `neural` engine first and falls back to `standard`; generative-only voices are not reachable yet. Only long-term access keys are supported, not STS session tokens.
 - **IBM** voices are language-specific. Without `--voice`, ttscli picks the first voice IBM lists for the requested language.
 

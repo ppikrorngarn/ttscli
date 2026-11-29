@@ -219,6 +219,12 @@ func (c *IBMClient) ListVoices(ctx context.Context, langCode string) ([]Voice, e
 	return voices, nil
 }
 
+// CheckCredentials verifies the API key with a real voices request.
+func (c *IBMClient) CheckCredentials(ctx context.Context) error {
+	_, err := c.ListVoices(ctx, "")
+	return err
+}
+
 // buildRequestURL appends path (and the encoded params) to the instance URL.
 // The instance URL carries its own path (/instances/<id>), so the API path is
 // concatenated rather than resolved against it.

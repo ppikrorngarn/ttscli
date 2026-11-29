@@ -178,6 +178,13 @@ func (c *AzureClient) ListVoices(ctx context.Context, langCode string) ([]Voice,
 	return voices, nil
 }
 
+// CheckCredentials verifies the subscription key with a real voices/list
+// request.
+func (c *AzureClient) CheckCredentials(ctx context.Context) error {
+	_, err := c.ListVoices(ctx, "")
+	return err
+}
+
 func (c *AzureClient) buildRequestURL(path string) (string, error) {
 	return joinURL(c.baseURL, path, "")
 }

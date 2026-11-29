@@ -100,9 +100,13 @@ func runSetupCommand(stdout, stderr io.Writer) error {
 	ctx, stop := newAppCtx()
 	defer stop()
 
+	if err := provider.CheckCredentials(ctx); err != nil {
+		return fmt.Errorf("validate provider: %w", err)
+	}
+
 	voices, err := provider.ListVoices(ctx, lang)
 	if err != nil {
-		return fmt.Errorf("validate provider: %w", err)
+		return fmt.Errorf("list voices: %w", err)
 	}
 	if !voiceExists(voice, voices) {
 		return fmt.Errorf("voice '%s' is not available for language '%s'. Run 'ttscli voices --lang %s' to see available voices", voice, lang, lang)

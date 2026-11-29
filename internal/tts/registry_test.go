@@ -18,6 +18,7 @@ func (f fakeProvider) Synthesize(context.Context, SynthRequest) ([]byte, error) 
 	return []byte("audio"), nil
 }
 func (f fakeProvider) ListVoices(context.Context, string) ([]Voice, error) { return nil, nil }
+func (f fakeProvider) CheckCredentials(context.Context) error              { return nil }
 
 var fakeSpec = Spec{
 	Name:        "fake",

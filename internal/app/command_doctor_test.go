@@ -221,8 +221,8 @@ func TestRunDoctorCommandAPIConnectivityFail(t *testing.T) {
 	lookPathCmd = func(f string) (string, error) { return "/usr/bin/" + f, nil }
 	newProvider = func(profile config.Profile) (tts.Provider, error) {
 		return &fakeTTSClient{
-			listVoicesFn: func(ctx context.Context, lang string) ([]tts.Voice, error) {
-				return nil, errors.New("API error")
+			checkCredentialsFn: func(ctx context.Context) error {
+				return errors.New("API error")
 			},
 			synthesizeFn: func(ctx context.Context, req tts.SynthRequest) ([]byte, error) {
 				return nil, nil
@@ -237,6 +237,9 @@ func TestRunDoctorCommandAPIConnectivityFail(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), "✗") || !strings.Contains(stdout.String(), "API connectivity") {
 		t.Errorf("expected API connectivity failure, got: %q", stdout.String())
+	}
+	if !strings.Contains(stdout.String(), "API error") {
+		t.Errorf("expected credential error detail in output, got: %q", stdout.String())
 	}
 }
 
@@ -315,16 +318,20 @@ func TestRunDoctorCommandNewProviderError(t *testing.T) {
 	}
 }
 
-func TestRunDoctorCommandEmptyVoices(t *testing.T) {
+func TestRunDoctorCommandDoesNotListVoices(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
 	currentGOOS = func() string { return "darwin" }
 	lookPathCmd = func(f string) (string, error) { return "/usr/bin/" + f, nil }
+	// The connectivity check must go through CheckCredentials, not ListVoices:
+	// a provider with a static or failing voice list (alibaba) still reports
+	// the truth about the credentials.
 	newProvider = func(profile config.Profile) (tts.Provider, error) {
 		return &fakeTTSClient{
 			listVoicesFn: func(ctx context.Context, lang string) ([]tts.Voice, error) {
-				return []tts.Voice{}, nil
+				t.Error("doctor must not use ListVoices for the connectivity check")
+				return nil, errors.New("voices unavailable")
 			},
 			synthesizeFn: func(ctx context.Context, req tts.SynthRequest) ([]byte, error) {
 				return nil, nil
@@ -333,11 +340,10 @@ func TestRunDoctorCommandEmptyVoices(t *testing.T) {
 	}
 
 	var stdout bytes.Buffer
-	err := runDoctorCommand(&stdout)
-	if err == nil {
-		t.Fatal("expected error when voices list is empty")
+	if err := runDoctorCommand(&stdout); err != nil {
+		t.Fatalf("expected doctor to pass on CheckCredentials alone, got: %v", err)
 	}
-	if !strings.Contains(stdout.String(), "Connected but no voices returned") {
-		t.Errorf("expected empty-voices message, got: %q", stdout.String())
+	if !strings.Contains(stdout.String(), "Credentials accepted by the gcp API") {
+		t.Errorf("expected credential-check success detail, got: %q", stdout.String())
 	}
 }

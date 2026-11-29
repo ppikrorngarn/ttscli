@@ -256,6 +256,13 @@ func (c *AWSClient) ListVoices(ctx context.Context, langCode string) ([]Voice, e
 	return voices, nil
 }
 
+// CheckCredentials verifies the access key pair with a real DescribeVoices
+// request.
+func (c *AWSClient) CheckCredentials(ctx context.Context) error {
+	_, err := c.ListVoices(ctx, "")
+	return err
+}
+
 func mapAWSVoice(v awsVoice) Voice {
 	codes := make([]string, 0, 1+len(v.AdditionalLanguageCodes))
 	if v.LanguageCode != "" {

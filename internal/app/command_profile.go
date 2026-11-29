@@ -133,16 +133,8 @@ func runProfileCreate(cfg cli.Config, stdout io.Writer) error {
 	ctx, stop := newAppCtx()
 	defer stop()
 
-	checkLang := spec.DefaultLang
-	if checkLang == "" {
-		checkLang = "en-US"
-	}
-	voices, err := provider.ListVoices(ctx, checkLang)
-	if err != nil {
+	if err := provider.CheckCredentials(ctx); err != nil {
 		return fmt.Errorf("validate provider: %w", err)
-	}
-	if len(voices) == 0 {
-		return fmt.Errorf("provider returned no voices. Please check your credentials and permissions")
 	}
 
 	appCfg.Profiles[profileKey] = profile

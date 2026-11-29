@@ -116,34 +116,20 @@ func runDoctorCommand(stdout io.Writer) error {
 					})
 
 					ctx, stop := newAppCtx()
-					testLang := "en-US"
-					if spec, ok := lookupSpec(profile.Provider); ok && spec.DefaultLang != "" {
-						testLang = spec.DefaultLang
-					}
-					if lang, ok := profile.Defaults["lang"]; ok && lang != "" {
-						testLang = lang
-					}
-					voices, err := provider.ListVoices(ctx, testLang)
+					checkErr := provider.CheckCredentials(ctx)
 					stop()
-					if err != nil {
+					if checkErr != nil {
 						checks = append(checks, doctorCheck{
 							name:   "API connectivity",
 							ok:     false,
-							detail: err.Error(),
+							detail: checkErr.Error(),
 							hint:   "Verify your API key, permissions, and that the TTS service is enabled.",
-						})
-					} else if len(voices) == 0 {
-						checks = append(checks, doctorCheck{
-							name:   "API connectivity",
-							ok:     false,
-							detail: "Connected but no voices returned",
-							hint:   "Check API permissions and account/project status in your cloud console.",
 						})
 					} else {
 						checks = append(checks, doctorCheck{
 							name:   "API connectivity",
 							ok:     true,
-							detail: fmt.Sprintf("Successfully listed %d voices for %s", len(voices), testLang),
+							detail: fmt.Sprintf("Credentials accepted by the %s API", provider.Name()),
 						})
 					}
 				}
