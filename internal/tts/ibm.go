@@ -21,6 +21,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"sort"
@@ -276,13 +277,28 @@ func formatIBMAPIError(statusCode int, body []byte) error {
 	return formatAPIError(statusCode, body)
 }
 
+// validateIBMServiceURL requires https:// so the API key (sent as HTTP Basic
+// auth on every request) never travels in clear text. Plain http:// is only
+// accepted for loopback hosts, which tests use with httptest servers.
 func validateIBMServiceURL(raw string) error {
 	parsed, err := url.Parse(raw)
 	if err != nil {
 		return fmt.Errorf("ibm: invalid service url %q: %w", raw, err)
 	}
 	if (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
-		return fmt.Errorf("ibm: service url %q must start with https:// (or http://) and include a host", raw)
+		return fmt.Errorf("ibm: service url %q must start with https:// (or http:// for a loopback host) and include a host", raw)
+	}
+	if parsed.Scheme == "http" && !isLoopbackHost(parsed.Hostname()) {
+		return fmt.Errorf("ibm: service url %q must use https:// (http:// is only allowed for loopback hosts)", raw)
 	}
 	return nil
+}
+
+// isLoopbackHost reports whether host is localhost or a loopback IP address.
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }

@@ -30,11 +30,19 @@ const (
 var maxResponseBytes int64 = 32 << 20 // 32 MiB
 
 // defaultClient returns c, or a client with defaultHTTPTimeout when c is nil.
+// The default client never follows redirects: none of the provider APIs needs
+// them, and following one could forward credential headers (X-Goog-Api-Key,
+// Ocp-Apim-Subscription-Key, X-NLS-Token) to another host.
 func defaultClient(c *http.Client) *http.Client {
 	if c != nil {
 		return c
 	}
-	return &http.Client{Timeout: defaultHTTPTimeout}
+	return &http.Client{
+		Timeout: defaultHTTPTimeout,
+		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
 }
 
 // joinURL resolves path and rawQuery against base. Providers whose service
