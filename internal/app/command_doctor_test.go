@@ -347,3 +347,167 @@ func TestRunDoctorCommandDoesNotListVoices(t *testing.T) {
 		t.Errorf("expected credential-check success detail, got: %q", stdout.String())
 	}
 }
+
+func TestRunDoctorCommandNoConfigFile(t *testing.T) {
+	reset := stubAppDeps()
+	defer reset()
+
+	// LoadConfig returns an empty config when no file exists; doctor must not
+	// report that as "found and readable" nor blame missing profiles.
+	loadConfig = func() (config.Config, error) {
+		return config.Config{Profiles: map[string]config.Profile{}}, nil
+	}
+	configExists = func() (bool, error) { return false, nil }
+	providerCalled := false
+	newProvider = func(profile config.Profile) (tts.Provider, error) {
+		providerCalled = true
+		return nil, nil
+	}
+	currentGOOS = func() string { return "darwin" }
+	lookPathCmd = func(f string) (string, error) { return "/usr/bin/" + f, nil }
+
+	var stdout bytes.Buffer
+	err := runDoctorCommand(&stdout)
+	if err == nil {
+		t.Fatal("expected error when no config file exists")
+	}
+	out := stdout.String()
+	if !strings.Contains(out, "No configuration file yet") {
+		t.Errorf("expected no-config-file message, got: %q", out)
+	}
+	if strings.Contains(out, "Configuration file found and readable") {
+		t.Errorf("must not report a missing file as readable, got: %q", out)
+	}
+	if strings.Contains(out, "No profiles configured") {
+		t.Errorf("must not blame missing profiles when there is no config file, got: %q", out)
+	}
+	if !strings.Contains(out, "Skipped (configuration unavailable)") {
+		t.Errorf("expected API connectivity to be skipped, got: %q", out)
+	}
+	if providerCalled {
+		t.Error("expected provider initialization to be skipped when config is missing")
+	}
+}
+
+func TestRunDoctorCommandConfigLoadError(t *testing.T) {
+	reset := stubAppDeps()
+	defer reset()
+
+	loadConfig = func() (config.Config, error) {
+		return config.Config{}, errors.New("read config file: permission denied")
+	}
+	currentGOOS = func() string { return "darwin" }
+	lookPathCmd = func(f string) (string, error) { return "/usr/bin/" + f, nil }
+
+	var stdout bytes.Buffer
+	err := runDoctorCommand(&stdout)
+	if err == nil {
+		t.Fatal("expected error when config load fails")
+	}
+	out := stdout.String()
+	if !strings.Contains(out, "permission denied") {
+		t.Errorf("expected load error detail in output, got: %q", out)
+	}
+	if strings.Contains(out, "No profiles configured") {
+		t.Errorf("must not continue with a zero config and blame profiles, got: %q", out)
+	}
+	if !strings.Contains(out, "Skipped (configuration unavailable)") {
+		t.Errorf("expected API connectivity to be skipped, got: %q", out)
+	}
+}
+
+func TestRunDoctorCommandConfigExistsError(t *testing.T) {
+	reset := stubAppDeps()
+	defer reset()
+
+	configExists = func() (bool, error) { return false, errors.New("stat failed") }
+	currentGOOS = func() string { return "darwin" }
+	lookPathCmd = func(f string) (string, error) { return "/usr/bin/" + f, nil }
+
+	var stdout bytes.Buffer
+	err := runDoctorCommand(&stdout)
+	if err == nil {
+		t.Fatal("expected error when the config file cannot be probed")
+	}
+	out := stdout.String()
+	if !strings.Contains(out, "stat failed") {
+		t.Errorf("expected probe error detail in output, got: %q", out)
+	}
+	if !strings.Contains(out, "Skipped (configuration unavailable)") {
+		t.Errorf("expected API connectivity to be skipped, got: %q", out)
+	}
+}
+
+func TestCheckConfig(t *testing.T) {
+	tests := []struct {
+		name         string
+		loadConfig   func() (config.Config, error)
+		configExists func() (bool, error)
+		wantOK       bool
+		wantDetail   string
+	}{
+		{
+			name:         "readable",
+			loadConfig:   func() (config.Config, error) { return config.Config{}, nil },
+			configExists: func() (bool, error) { return true, nil },
+			wantOK:       true,
+			wantDetail:   "Configuration file found and readable",
+		},
+		{
+			name:         "missing file",
+			loadConfig:   func() (config.Config, error) { return config.Config{}, nil },
+			configExists: func() (bool, error) { return false, nil },
+			wantOK:       false,
+			wantDetail:   "No configuration file yet",
+		},
+		{
+			name:         "load error",
+			loadConfig:   func() (config.Config, error) { return config.Config{}, errors.New("boom") },
+			configExists: func() (bool, error) { return true, nil },
+			wantOK:       false,
+			wantDetail:   "boom",
+		},
+		{
+			name:         "probe error",
+			loadConfig:   func() (config.Config, error) { return config.Config{}, nil },
+			configExists: func() (bool, error) { return false, errors.New("stat boom") },
+			wantOK:       false,
+			wantDetail:   "stat boom",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			reset := stubAppDeps()
+			defer reset()
+			loadConfig = tt.loadConfig
+			configExists = tt.configExists
+
+			_, check, ok := checkConfig()
+			if ok != tt.wantOK {
+				t.Errorf("expected ok=%v, got %v", tt.wantOK, ok)
+			}
+			if check.name != "Config file" {
+				t.Errorf("expected check name %q, got %q", "Config file", check.name)
+			}
+			if !strings.Contains(check.detail, tt.wantDetail) {
+				t.Errorf("expected detail containing %q, got %q", tt.wantDetail, check.detail)
+			}
+		})
+	}
+}
+
+func TestSkippedCheck(t *testing.T) {
+	check := skippedCheck("no active profile", "Set an active profile first.")
+	if check.name != "API connectivity" {
+		t.Errorf("expected API connectivity check, got %q", check.name)
+	}
+	if check.ok {
+		t.Error("expected skipped check to be not ok")
+	}
+	if check.detail != "Skipped (no active profile)" {
+		t.Errorf("unexpected detail: %q", check.detail)
+	}
+	if check.hint != "Set an active profile first." {
+		t.Errorf("unexpected hint: %q", check.hint)
+	}
+}

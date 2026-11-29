@@ -256,7 +256,7 @@ Prefer managing profiles via the `ttscli profile` subcommands (see [Command Refe
 - `ttscli save`: Synthesize text to speech and save MP3 output.
 - `ttscli voices`: List available voices (optionally filter with `--lang`).
 - `ttscli setup`: Interactive first-run setup (picks a provider and creates its first profile).
-- `ttscli doctor`: Health checks (config, profiles, API connectivity, playback). Returns non-zero when checks fail.
+- `ttscli doctor`: Health checks (config, profiles, API connectivity, playback). Returns non-zero when checks fail. The config check distinguishes "no configuration file yet" from a readable file; when the config is missing or unreadable, the profile and connectivity checks are skipped instead of reporting misleading profile errors.
 - `ttscli completion <bash|zsh|fish>`: Prints shell completion script to stdout.
 - `ttscli profile list`: List all configured profiles, sorted by profile key.
 - `ttscli profile create`: Create a new profile with provider credentials.

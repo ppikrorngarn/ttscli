@@ -30,6 +30,7 @@ var (
 	defaultProviderName            = tts.DefaultName
 	validateProviderName           = tts.ValidateName
 	loadConfig                     = config.LoadConfig
+	configExists                   = config.Exists
 	saveConfig                     = config.SaveConfig
 	getProfile                     = config.GetProfile
 	printVoices                    = printVoicesImpl

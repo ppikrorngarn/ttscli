@@ -12,13 +12,100 @@ import (
 
 func TestBuildPlayCommandDarwin(t *testing.T) {
 	cmd, err := buildPlayCommand("darwin", "/tmp/a.mp3", func(string) (string, error) {
-		return "", errors.New("not used")
+		return "/usr/bin/afplay", nil
 	})
 	if err != nil {
 		t.Fatalf("buildPlayCommand returned error: %v", err)
 	}
 	if filepath.Base(cmd.Path) != "afplay" {
 		t.Fatalf("expected afplay, got %q", cmd.Path)
+	}
+}
+
+func TestBuildPlayCommandDarwinMissingAfplay(t *testing.T) {
+	_, err := buildPlayCommand("darwin", "/tmp/a.mp3", func(string) (string, error) {
+		return "", errors.New("missing")
+	})
+	if err == nil {
+		t.Fatal("expected error when afplay is not available")
+	}
+}
+
+func TestBuildPlayCommandAppendsFilePathAfterPlayerArgs(t *testing.T) {
+	cmd, err := buildPlayCommand("linux", "/tmp/a.mp3", func(file string) (string, error) {
+		if file == "ffplay" {
+			return "/usr/bin/ffplay", nil
+		}
+		return "", errors.New("missing")
+	})
+	if err != nil {
+		t.Fatalf("buildPlayCommand returned error: %v", err)
+	}
+	want := []string{"ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", "/tmp/a.mp3"}
+	if len(cmd.Args) != len(want) {
+		t.Fatalf("expected args %v, got %v", want, cmd.Args)
+	}
+	for i := range want {
+		if cmd.Args[i] != want[i] {
+			t.Fatalf("expected args %v, got %v", want, cmd.Args)
+		}
+	}
+}
+
+func TestDetect(t *testing.T) {
+	found := func(players ...string) func(string) (string, error) {
+		return func(file string) (string, error) {
+			for _, p := range players {
+				if file == p {
+					return "/usr/bin/" + file, nil
+				}
+			}
+			return "", errors.New("missing")
+		}
+	}
+	tests := []struct {
+		name     string
+		goos     string
+		lookPath func(string) (string, error)
+		wantName string
+		wantArgs []string
+		wantErr  string
+	}{
+		{name: "darwin afplay", goos: "darwin", lookPath: found("afplay"), wantName: "afplay"},
+		{name: "darwin missing", goos: "darwin", lookPath: found(), wantErr: "afplay"},
+		{name: "linux prefers mpg123", goos: "linux", lookPath: found("mpg123", "paplay", "ffplay"), wantName: "mpg123", wantArgs: []string{"-q"}},
+		{name: "linux falls back to paplay", goos: "linux", lookPath: found("paplay", "ffplay"), wantName: "paplay"},
+		{name: "linux falls back to ffplay", goos: "linux", lookPath: found("ffplay"), wantName: "ffplay", wantArgs: []string{"-nodisp", "-autoexit", "-loglevel", "quiet"}},
+		{name: "linux no players", goos: "linux", lookPath: found(), wantErr: "no supported audio player found on Linux"},
+		{name: "windows prefers mpg123", goos: "windows", lookPath: found("mpg123", "ffplay"), wantName: "mpg123", wantArgs: []string{"-q"}},
+		{name: "windows falls back to ffplay", goos: "windows", lookPath: found("ffplay"), wantName: "ffplay", wantArgs: []string{"-nodisp", "-autoexit", "-loglevel", "quiet"}},
+		{name: "windows no players", goos: "windows", lookPath: found(), wantErr: "no supported audio player found on Windows"},
+		{name: "unsupported platform", goos: "plan9", lookPath: found("afplay"), wantErr: "unsupported platform"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			name, args, err := Detect(tt.goos, tt.lookPath)
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("expected error containing %q, got %v", tt.wantErr, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Detect returned error: %v", err)
+			}
+			if name != tt.wantName {
+				t.Errorf("expected player %q, got %q", tt.wantName, name)
+			}
+			if len(args) != len(tt.wantArgs) {
+				t.Fatalf("expected args %v, got %v", tt.wantArgs, args)
+			}
+			for i := range tt.wantArgs {
+				if args[i] != tt.wantArgs[i] {
+					t.Fatalf("expected args %v, got %v", tt.wantArgs, args)
+				}
+			}
+		})
 	}
 }
 

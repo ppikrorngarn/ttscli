@@ -93,6 +93,7 @@ func stubAppDeps() func() {
 	oldDefaultProviderName := defaultProviderName
 	oldValidateProviderName := validateProviderName
 	oldLoadConfig := loadConfig
+	oldConfigExists := configExists
 	oldSaveConfig := saveConfig
 	oldGetProfile := getProfile
 	oldPrintVoices := printVoices
@@ -120,6 +121,7 @@ func stubAppDeps() func() {
 			},
 		}, nil
 	}
+	configExists = func() (bool, error) { return true, nil }
 	// Pin the registry view to gcp only, so tests of the single-provider flows
 	// (silent provider choice in setup, "Available today: gcp" errors) stay
 	// independent of which real providers are compiled in. "aws" plays the
@@ -165,6 +167,7 @@ func stubAppDeps() func() {
 		defaultProviderName = oldDefaultProviderName
 		validateProviderName = oldValidateProviderName
 		loadConfig = oldLoadConfig
+		configExists = oldConfigExists
 		saveConfig = oldSaveConfig
 		getProfile = oldGetProfile
 		printVoices = oldPrintVoices
