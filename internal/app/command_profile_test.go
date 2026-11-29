@@ -89,16 +89,31 @@ func TestRunProfileListSortedOrder(t *testing.T) {
 }
 
 func TestRunProfileCommandDispatch(t *testing.T) {
-	reset := stubAppDeps()
-	defer reset()
-
-	var stdout bytes.Buffer
-	opts := cli.ProfileOpts{Subcommand: cli.ProfileList}
-	if err := runProfileCommand(opts, &stdout); err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	tests := []struct {
+		name       string
+		opts       cli.ProfileOpts
+		wantOutput string
+	}{
+		{"list", cli.ProfileOpts{Subcommand: cli.ProfileList}, "gcp:default"},
+		{"create", cli.ProfileOpts{Subcommand: cli.ProfileCreate, Create: cli.ProfileCreateOpts{Provider: "gcp", Name: "work", APIKey: "test-key"}}, "Profile created: gcp:work"},
+		{"delete", cli.ProfileOpts{Subcommand: cli.ProfileDelete, Key: "gcp:default"}, "Profile deleted: gcp:default"},
+		{"use", cli.ProfileOpts{Subcommand: cli.ProfileUse, Key: "gcp:default"}, "Active profile set to: gcp:default"},
+		{"get", cli.ProfileOpts{Subcommand: cli.ProfileGet, Key: "gcp:default"}, "Profile Details"},
+		{"set", cli.ProfileOpts{Subcommand: cli.ProfileSet, Key: "gcp:default", Set: cli.ProfileSetOpts{Voice: "en-US-Chirp3-HD-Kore"}}, "Profile updated: gcp:default"},
 	}
-	if !strings.Contains(stdout.String(), "gcp:default") {
-		t.Errorf("expected list output, got: %q", stdout.String())
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			reset := stubAppDeps()
+			defer reset()
+
+			var stdout bytes.Buffer
+			if err := runProfileCommand(tt.opts, &stdout); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if !strings.Contains(stdout.String(), tt.wantOutput) {
+				t.Errorf("expected %q in output, got: %q", tt.wantOutput, stdout.String())
+			}
+		})
 	}
 }
 

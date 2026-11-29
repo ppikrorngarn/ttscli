@@ -87,6 +87,71 @@ func TestRunProfileFlagInvalidFormat(t *testing.T) {
 	}
 }
 
+func TestRunProfileSelection(t *testing.T) {
+	tests := []struct {
+		name           string
+		profileFlag    string
+		activeProvider string
+		activeProfile  string
+		wantKey        string
+		wantErr        string
+	}{
+		{"active profile when no flag", "", "gcp", "default", "gcp:default", ""},
+		{"flag overrides active profile", "gcp:work", "gcp", "default", "gcp:work", ""},
+		{"flag works without active profile", "gcp:default", "", "", "gcp:default", ""},
+		{"flag with unknown profile", "gcp:missing", "gcp", "default", "", `get profile "gcp:missing"`},
+		{"no active provider", "", "", "default", "", "no active profile"},
+		{"no active profile name", "", "gcp", "", "", "no active profile"},
+		{"no active profile at all", "", "", "", "", "no active profile"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			reset := stubAppDeps()
+			defer reset()
+
+			parseArgs = func(args []string, stdout, stderr io.Writer) (cli.Command, error) {
+				return cli.Command{Mode: cli.ModeVoices, Voices: cli.VoicesOpts{Lang: "en-US", Profile: tt.profileFlag}}, nil
+			}
+			loadConfig = func() (config.Config, error) {
+				return config.Config{
+					ActiveProvider: tt.activeProvider,
+					ActiveProfile:  tt.activeProfile,
+					Profiles: map[string]config.Profile{
+						"gcp:default": {Provider: "gcp", Name: "default"},
+						"gcp:work":    {Provider: "gcp", Name: "work"},
+					},
+				}, nil
+			}
+			var gotKey string
+			newProvider = func(profile config.Profile) (tts.Provider, error) {
+				gotKey = profile.Provider + ":" + profile.Name
+				return &fakeTTSClient{
+					listVoicesFn: func(ctx context.Context, langCode string) ([]tts.Voice, error) {
+						return []tts.Voice{{Name: "en-US-Neural2-F"}}, nil
+					},
+					synthesizeFn: func(ctx context.Context, req tts.SynthRequest) ([]byte, error) {
+						return nil, nil
+					},
+				}, nil
+			}
+
+			err := Run([]string{"voices"}, &bytes.Buffer{}, &bytes.Buffer{})
+			if tt.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+					t.Fatalf("expected error containing %q, got: %v", tt.wantErr, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("Run returned error: %v", err)
+			}
+			if gotKey != tt.wantKey {
+				t.Errorf("expected provider built from %q, got %q", tt.wantKey, gotKey)
+			}
+		})
+	}
+}
+
 func TestRunSynthesizeError(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
