@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 
@@ -165,6 +166,30 @@ func TestRunMainVersionSkipsAppRun(t *testing.T) {
 	}
 }
 
+func TestRunMainVersionAsFlagValue(t *testing.T) {
+	reset := stubMainDeps()
+	defer reset()
+
+	var gotArgs []string
+	runApp = func(args []string, stdout, stderr io.Writer) error {
+		gotArgs = args
+		return nil
+	}
+
+	var stdout bytes.Buffer
+	args := []string{"speak", "--text", "--version"}
+	code := runMain(args, &stdout, &bytes.Buffer{})
+	if code != 0 {
+		t.Fatalf("expected exit code 0, got %d", code)
+	}
+	if !slices.Equal(gotArgs, args) {
+		t.Fatalf("expected runApp to receive %v, got %v", args, gotArgs)
+	}
+	if stdout.Len() != 0 {
+		t.Fatalf("expected no version output, got %q", stdout.String())
+	}
+}
+
 func TestHasVersionFlag(t *testing.T) {
 	tests := []struct {
 		name string
@@ -175,6 +200,10 @@ func TestHasVersionFlag(t *testing.T) {
 		{name: "assigned true", args: []string{"--version=true"}, want: true},
 		{name: "assigned false", args: []string{"--version=false"}, want: false},
 		{name: "missing", args: []string{"speak", "--text", "hello"}, want: false},
+		{name: "empty args", args: nil, want: false},
+		{name: "flag value", args: []string{"speak", "--text", "--version"}, want: false},
+		{name: "flag value assigned form", args: []string{"speak", "--text", "--version=true"}, want: false},
+		{name: "after command", args: []string{"speak", "--version"}, want: false},
 	}
 
 	for _, tt := range tests {
