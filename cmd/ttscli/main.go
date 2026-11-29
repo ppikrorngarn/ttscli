@@ -52,15 +52,20 @@ func runMain(args []string, stdout, stderr io.Writer) int {
 	return 1
 }
 
+// hasVersionFlag reports whether the first argument requests version output.
+// Only args[0] is inspected so that flag values like --text "--version" are
+// passed through to the command instead of hijacking it.
 func hasVersionFlag(args []string) bool {
-	for _, arg := range args {
-		if arg == "--version" {
-			return true
-		}
-		// Handle common shell forms like --version=true/false.
-		if strings.HasPrefix(arg, "--version=") {
-			return arg != "--version=false"
-		}
+	if len(args) == 0 {
+		return false
+	}
+	arg := args[0]
+	if arg == "--version" {
+		return true
+	}
+	// Handle common shell forms like --version=true/false.
+	if strings.HasPrefix(arg, "--version=") {
+		return arg != "--version=false"
 	}
 	return false
 }

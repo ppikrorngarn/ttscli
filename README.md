@@ -265,7 +265,7 @@ Prefer managing profiles via the `ttscli profile` subcommands (see [Command Refe
 - `ttscli profile use <provider:name>`: Set the active profile.
 - `ttscli profile get <provider:name>`: Show profile details.
 - `ttscli profile set <provider:name>`: Update default voice and/or language for an existing profile.
-- `ttscli --version`: Print build metadata.
+- `ttscli --version`: Print build metadata. Only recognized as the first argument, so values like `--text "--version"` are passed through to the command.
 - `ttscli --help`: Show top-level help (printed to stdout, so it can be piped, e.g. `ttscli --help | less`).
 - `ttscli profile --help`: Show profile subcommand help. Per-command help such as `ttscli speak --help` and `ttscli profile create --help` also prints to stdout.
 
