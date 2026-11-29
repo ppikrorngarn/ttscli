@@ -25,6 +25,15 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - name: Go vet
+        run: go vet ./...
+
+      - name: Install staticcheck
+        run: go install honnef.co/go/tools/cmd/staticcheck@v0.7.0
+
+      - name: Staticcheck
+        run: staticcheck ./...
+
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@v7
         with:

@@ -28,6 +28,16 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - name: Gofmt check
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "The following files are not gofmt-formatted:"
+            echo "$unformatted"
+            exit 1
+          fi
+
       - name: Go vet
         run: go vet ./...
 
