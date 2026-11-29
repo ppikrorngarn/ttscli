@@ -18,10 +18,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
-	"io"
-	"mime"
 	"net/http"
-	"net/url"
 	"sort"
 	"strings"
 )
@@ -36,10 +33,6 @@ const (
 	azureOutputFormatMP3 = "audio-24khz-96kbitrate-mono-mp3"
 	azureUserAgent       = "ttscli"
 	azureSSMLNamespace   = "http://www.w3.org/2001/10/synthesis"
-
-	// azureErrorBodyPreview caps how much of an unexpected response body is
-	// echoed back in an error message.
-	azureErrorBodyPreview = 200
 )
 
 var azureSpec = Spec{
@@ -96,15 +89,11 @@ type azureVoice struct {
 // and region. A nil httpClient selects a default client with a 30 second
 // timeout.
 func NewAzureClient(subscriptionKey, region string, httpClient *http.Client) *AzureClient {
-	client := httpClient
-	if client == nil {
-		client = &http.Client{Timeout: defaultHTTPTimeout}
-	}
 	return &AzureClient{
 		baseURL:         fmt.Sprintf(AzureTTSHostTemplate, region),
 		subscriptionKey: subscriptionKey,
 		region:          region,
-		httpClient:      client,
+		httpClient:      defaultClient(httpClient),
 	}
 }
 
@@ -161,8 +150,8 @@ func (c *AzureClient) SynthesizeRequest(ctx context.Context, req SynthRequest) (
 	if len(body) == 0 {
 		return nil, fmt.Errorf("empty audio in response")
 	}
-	if !azureIsAudioContentType(contentType) {
-		return nil, fmt.Errorf("unexpected non-audio response (content-type %q): %s", contentType, azurePreview(body))
+	if !isAudioContentType(contentType) {
+		return nil, fmt.Errorf("unexpected non-audio response (content-type %q): %s", contentType, previewBody(body))
 	}
 	return body, nil
 }
@@ -194,7 +183,7 @@ func (c *AzureClient) ListVoices(ctx context.Context, langCode string) ([]Voice,
 		if voice.Name == "" {
 			continue
 		}
-		if langCode != "" && !azureSpeaks(voice, langCode) {
+		if langCode != "" && !voiceSpeaks(voice, langCode) {
 			continue
 		}
 		voices = append(voices, voice)
@@ -204,11 +193,7 @@ func (c *AzureClient) ListVoices(ctx context.Context, langCode string) ([]Voice,
 }
 
 func (c *AzureClient) buildRequestURL(path string) (string, error) {
-	baseURL, err := url.Parse(c.baseURL)
-	if err != nil {
-		return "", err
-	}
-	return baseURL.ResolveReference(&url.URL{Path: path}).String(), nil
+	return joinURL(c.baseURL, path, "")
 }
 
 // do sends req with the auth and User-Agent headers, returning the body and
@@ -218,20 +203,14 @@ func (c *AzureClient) do(req *http.Request) ([]byte, string, error) {
 	// The service rejects requests without a User-Agent.
 	req.Header.Set("User-Agent", azureUserAgent)
 
-	resp, err := c.httpClient.Do(req)
+	body, header, status, err := doRequest(c.httpClient, req)
 	if err != nil {
-		return nil, "", fmt.Errorf("http call: %w", err)
+		return nil, "", err
 	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, "", fmt.Errorf("read response: %w", err)
+	if status < 200 || status > 299 {
+		return nil, "", formatAzureAPIError(status, body)
 	}
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return nil, "", formatAzureAPIError(resp.StatusCode, body)
-	}
-	return body, resp.Header.Get("Content-Type"), nil
+	return body, header.Get("Content-Type"), nil
 }
 
 // formatAzureAPIError builds the status error. Azure error bodies are usually
@@ -244,7 +223,7 @@ func formatAzureAPIError(statusCode int, body []byte) error {
 	if message == "" {
 		return fmt.Errorf("tts request failed with status %d", statusCode)
 	}
-	return fmt.Errorf("tts request failed with status %d: %s", statusCode, azurePreview([]byte(message)))
+	return fmt.Errorf("tts request failed with status %d: %s", statusCode, previewBody([]byte(message)))
 }
 
 // buildAzureSSML renders the request body. Every interpolated value is
@@ -289,36 +268,6 @@ func azureToVoice(v azureVoice) Voice {
 		LanguageCodes: codes,
 		SsmlGender:    strings.ToUpper(strings.TrimSpace(v.Gender)),
 	}
-}
-
-// azureSpeaks reports whether any of the voice's locales equals langCode,
-// ignoring case. The service has no server-side language filter.
-func azureSpeaks(v Voice, langCode string) bool {
-	for _, code := range v.LanguageCodes {
-		if strings.EqualFold(code, langCode) {
-			return true
-		}
-	}
-	return false
-}
-
-func azureIsAudioContentType(contentType string) bool {
-	if strings.TrimSpace(contentType) == "" {
-		return true
-	}
-	mediaType, _, err := mime.ParseMediaType(contentType)
-	if err != nil {
-		mediaType = strings.ToLower(strings.TrimSpace(contentType))
-	}
-	return strings.HasPrefix(mediaType, "audio/") || mediaType == "application/octet-stream"
-}
-
-func azurePreview(body []byte) string {
-	runes := []rune(strings.TrimSpace(string(body)))
-	if len(runes) > azureErrorBodyPreview {
-		return string(runes[:azureErrorBodyPreview]) + "..."
-	}
-	return string(runes)
 }
 
 // normalizeAzureRegion lower-cases and validates the region so it can be

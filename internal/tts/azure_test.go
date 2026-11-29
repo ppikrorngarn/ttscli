@@ -717,20 +717,3 @@ func TestAzureLocaleFromVoice(t *testing.T) {
 		}
 	}
 }
-
-func TestAzureIsAudioContentType(t *testing.T) {
-	cases := map[string]bool{
-		"":                          true,
-		"audio/mpeg":                true,
-		"Audio/MPEG; charset=x":     true,
-		"application/octet-stream":  true,
-		"application/json":          false,
-		"text/plain; charset=utf-8": false,
-		"text/html":                 false,
-	}
-	for ct, want := range cases {
-		if got := azureIsAudioContentType(ct); got != want {
-			t.Fatalf("azureIsAudioContentType(%q) = %v, want %v", ct, got, want)
-		}
-	}
-}
