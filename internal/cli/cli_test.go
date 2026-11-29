@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"flag"
 	"strings"
 	"testing"
@@ -725,5 +726,59 @@ func TestParseCLIArgsProfileSetRejectsExtraArgs(t *testing.T) {
 	_, err := ParseArgs([]string{"profile", "set", "gcp:default", "--voice", "en-US-Chirp3-HD-Kore", "extra"}, &stdout, &stderr)
 	if err == nil || !strings.Contains(err.Error(), "unexpected arguments") {
 		t.Fatalf("expected unexpected arguments error, got: %v", err)
+	}
+}
+
+func TestParseCLIArgsUsageErrorType(t *testing.T) {
+	tests := []struct {
+		name string
+		args []string
+	}{
+		{name: "no command", args: []string{}},
+		{name: "unknown command", args: []string{"play"}},
+		{name: "speak missing text", args: []string{"speak"}},
+		{name: "save missing out", args: []string{"save", "--text", "hello"}},
+		{name: "unknown flag", args: []string{"speak", "--text", "hello", "--play"}},
+		{name: "unexpected positional", args: []string{"voices", "extra"}},
+		{name: "setup extra args", args: []string{"setup", "extra"}},
+		{name: "doctor extra args", args: []string{"doctor", "extra"}},
+		{name: "completion missing shell", args: []string{"completion"}},
+		{name: "completion unsupported shell", args: []string{"completion", "powershell"}},
+		{name: "profile missing subcommand", args: []string{"profile"}},
+		{name: "profile unknown subcommand", args: []string{"profile", "rename"}},
+		{name: "profile create bad credential", args: []string{"profile", "create", "-c", "token"}},
+		{name: "profile set missing flags", args: []string{"profile", "set", "gcp:default"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var stderr bytes.Buffer
+			_, err := ParseArgs(tt.args, &bytes.Buffer{}, &stderr)
+			var usageErr *UsageError
+			if !errors.As(err, &usageErr) {
+				t.Fatalf("expected *UsageError, got %T: %v", err, err)
+			}
+		})
+	}
+}
+
+func TestParseCLIArgsHelpIsNotUsageError(t *testing.T) {
+	for _, args := range [][]string{{"--help"}, {"speak", "--help"}, {"profile", "create", "--help"}} {
+		var stderr bytes.Buffer
+		_, err := ParseArgs(args, &bytes.Buffer{}, &stderr)
+		if err != flag.ErrHelp {
+			t.Fatalf("%v: expected flag.ErrHelp passthrough, got %v", args, err)
+		}
+	}
+}
+
+func TestUsageErrorMessageAndUnwrap(t *testing.T) {
+	cause := errors.New("bad flag")
+	err := &UsageError{Err: cause}
+	if err.Error() != cause.Error() {
+		t.Fatalf("expected message %q, got %q", cause.Error(), err.Error())
+	}
+	if !errors.Is(err, cause) {
+		t.Fatal("expected UsageError to unwrap to its cause")
 	}
 }

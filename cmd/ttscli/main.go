@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/ppikrorngarn/ttscli/internal/app"
+	"github.com/ppikrorngarn/ttscli/internal/cli"
 )
 
 var runApp = app.Run
@@ -38,9 +39,16 @@ func runMain(args []string, stdout, stderr io.Writer) int {
 	if errors.Is(err, flag.ErrHelp) {
 		return 0
 	}
+	if errors.Is(err, app.ErrChecksFailed) {
+		// Doctor already printed its FAIL summary; exit without a second message.
+		return 1
+	}
 	fmt.Fprintln(stderr, "Error: "+err.Error())
-	fmt.Fprintln(stderr)
-	fmt.Fprintln(stderr, "Run 'ttscli --help' for usage information.")
+	var usageErr *cli.UsageError
+	if errors.As(err, &usageErr) {
+		fmt.Fprintln(stderr)
+		fmt.Fprintln(stderr, "Run 'ttscli --help' for usage information.")
+	}
 	return 1
 }
 

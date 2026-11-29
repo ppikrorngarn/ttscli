@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -9,6 +10,10 @@ import (
 	"github.com/ppikrorngarn/ttscli/internal/player"
 	"github.com/ppikrorngarn/ttscli/internal/tts"
 )
+
+// ErrChecksFailed signals that doctor printed its FAIL summary. The CLI exits
+// non-zero for it without printing an additional error message.
+var ErrChecksFailed = errors.New("doctor checks failed")
 
 type doctorCheck struct {
 	name   string
@@ -24,7 +29,7 @@ func runDoctorCommand(stdout io.Writer) error {
 	failed := printDoctorChecks(stdout, checks)
 	if failed > 0 {
 		fmt.Fprintf(stdout, "\n✗ Doctor result: FAIL (%d check(s) failed)\n", failed)
-		return fmt.Errorf("doctor failed with %d check(s)", failed)
+		return ErrChecksFailed
 	}
 
 	fmt.Fprintln(stdout, "\n✓ Doctor result: OK - All checks passed")

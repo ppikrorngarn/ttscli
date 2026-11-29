@@ -4,9 +4,13 @@ import (
 	"bytes"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"strings"
 	"testing"
+
+	"github.com/ppikrorngarn/ttscli/internal/app"
+	"github.com/ppikrorngarn/ttscli/internal/cli"
 )
 
 func TestRunMainSuccess(t *testing.T) {
@@ -56,6 +60,80 @@ func TestRunMainError(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "Error: boom") {
 		t.Fatalf("expected stderr error output, got %q", stderr.String())
+	}
+	if strings.Contains(stderr.String(), "Run 'ttscli --help'") {
+		t.Fatalf("expected no help hint for a runtime error, got %q", stderr.String())
+	}
+}
+
+func TestRunMainErrorClassification(t *testing.T) {
+	tests := []struct {
+		name     string
+		err      error
+		wantText string
+		wantHint bool
+	}{
+		{
+			name:     "runtime error has no help hint",
+			err:      errors.New("network timeout"),
+			wantText: "Error: network timeout",
+			wantHint: false,
+		},
+		{
+			name:     "usage error shows help hint",
+			err:      &cli.UsageError{Err: errors.New("unknown command")},
+			wantText: "Error: unknown command",
+			wantHint: true,
+		},
+		{
+			name:     "wrapped usage error shows help hint",
+			err:      fmt.Errorf("parse: %w", &cli.UsageError{Err: errors.New("text is required")}),
+			wantText: "Error: parse: text is required",
+			wantHint: true,
+		},
+		{
+			name:     "doctor checks failed exits silently",
+			err:      app.ErrChecksFailed,
+			wantText: "",
+			wantHint: false,
+		},
+		{
+			name:     "wrapped doctor checks failed exits silently",
+			err:      fmt.Errorf("doctor: %w", app.ErrChecksFailed),
+			wantText: "",
+			wantHint: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			reset := stubMainDeps()
+			defer reset()
+
+			runApp = func(args []string, stdout, stderr io.Writer) error {
+				return tt.err
+			}
+
+			var stderr bytes.Buffer
+			code := runMain([]string{"speak"}, &bytes.Buffer{}, &stderr)
+			if code != 1 {
+				t.Fatalf("expected exit code 1, got %d", code)
+			}
+			out := stderr.String()
+			if tt.wantText == "" {
+				if out != "" {
+					t.Fatalf("expected empty stderr, got %q", out)
+				}
+				return
+			}
+			if !strings.Contains(out, tt.wantText) {
+				t.Fatalf("expected stderr to contain %q, got %q", tt.wantText, out)
+			}
+			hasHint := strings.Contains(out, "Run 'ttscli --help' for usage information.")
+			if hasHint != tt.wantHint {
+				t.Fatalf("help hint present=%v, want %v (stderr %q)", hasHint, tt.wantHint, out)
+			}
+		})
 	}
 }
 

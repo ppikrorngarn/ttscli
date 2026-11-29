@@ -114,13 +114,13 @@ func runSetupCommand(stdout, stderr io.Writer) error {
 		audioBytes, err := provider.Synthesize(ctx, req)
 		if err != nil {
 			stop()
-			return fmt.Errorf("failed to synthesize sound check: %w", err)
+			return fmt.Errorf("synthesize sound check: %w", err)
 		}
 		fmt.Fprintln(stdout, "Playing audio...")
 		playErr := playAudio(ctx, audioBytes, stdout, stderr)
 		stop()
 		if playErr != nil {
-			return fmt.Errorf("failed to play sound check: %w", playErr)
+			return fmt.Errorf("play sound check: %w", playErr)
 		}
 		fmt.Fprintln(stdout, "Sound check completed!")
 	}

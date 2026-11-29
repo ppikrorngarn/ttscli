@@ -269,6 +269,8 @@ Prefer managing profiles via the `ttscli profile` subcommands (see [Command Refe
 - `ttscli --help`: Show top-level help (printed to stdout, so it can be piped, e.g. `ttscli --help | less`).
 - `ttscli profile --help`: Show profile subcommand help. Per-command help such as `ttscli speak --help` and `ttscli profile create --help` also prints to stdout.
 
+Errors and exit codes: usage errors (unknown commands, missing or invalid flags) exit 1 with an error message followed by a `Run 'ttscli --help' for usage information.` hint. Runtime failures (config, network, or provider errors) exit 1 with only the error message. `ttscli doctor` reports failures in its own check summary and exits 1 without printing an additional error line.
+
 ### `speak` Flags (also applies to the `say` alias)
 
 | Flag | Type | Default | Notes |
@@ -468,7 +470,8 @@ The codebase is organized into a thin `cmd/` entry point and focused `internal/`
 ```
 cmd/ttscli/          Binary entry point. Injects version/commit/date via ldflags at build time.
 internal/cli/        Argument parsing. Owns the Command value (per-command option structs such as
-                     SpeechOpts and ProfileCreateOpts) and all mode/subcommand constants.
+                     SpeechOpts and ProfileCreateOpts), all mode/subcommand constants, and the
+                     UsageError type that marks usage (vs runtime) failures.
 internal/app/        Command handlers (setup, doctor, profile, completion) and the voices table.
                      Orchestrates the run flow: parse args -> resolve profile -> create provider
                      via the registry -> execute. Knows no provider by name.
