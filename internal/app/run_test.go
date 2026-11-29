@@ -90,6 +90,7 @@ func stubAppDeps() func() {
 	oldNewProvider := newProvider
 	oldLookupSpec := lookupSpec
 	oldProviderNames := providerNames
+	oldDefaultProviderName := defaultProviderName
 	oldValidateProviderName := validateProviderName
 	oldLoadConfig := loadConfig
 	oldSaveConfig := saveConfig
@@ -124,6 +125,7 @@ func stubAppDeps() func() {
 	// independent of which real providers are compiled in. "aws" plays the
 	// planned-but-unimplemented role.
 	providerNames = func() []string { return []string{"gcp"} }
+	defaultProviderName = func() string { return "gcp" }
 	validateProviderName = func(name string) error {
 		switch name {
 		case "gcp":
@@ -160,6 +162,7 @@ func stubAppDeps() func() {
 		newProvider = oldNewProvider
 		lookupSpec = oldLookupSpec
 		providerNames = oldProviderNames
+		defaultProviderName = oldDefaultProviderName
 		validateProviderName = oldValidateProviderName
 		loadConfig = oldLoadConfig
 		saveConfig = oldSaveConfig

@@ -187,13 +187,7 @@ func chooseSetupProvider(reader *bufio.Reader, stdout io.Writer) (tts.Spec, erro
 		return spec, nil
 	}
 
-	defaultName := names[0]
-	for _, name := range names {
-		if name == "gcp" {
-			defaultName = name
-			break
-		}
-	}
+	defaultName := defaultProviderName()
 	fmt.Fprintf(stdout, "Available providers: %s\n", strings.Join(names, ", "))
 	input, err := promptLine(reader, stdout, fmt.Sprintf("Provider [%s]: ", defaultName))
 	if err != nil {
@@ -220,7 +214,7 @@ func promptCredentials(reader *bufio.Reader, stdout io.Writer, spec tts.Spec) (m
 	for _, field := range spec.Credentials {
 		prompt := field.Prompt
 		if strings.TrimSpace(prompt) == "" {
-			prompt = fmt.Sprintf("Enter your %s %s: ", spec.DisplayName, strings.ToLower(credentialLabel(field.Key)))
+			prompt = fmt.Sprintf("Enter your %s %s: ", spec.DisplayName, strings.ToLower(credentialFieldLabel(field)))
 		}
 		var (
 			input string
@@ -232,7 +226,7 @@ func promptCredentials(reader *bufio.Reader, stdout io.Writer, spec tts.Spec) (m
 			input, err = promptLine(reader, stdout, prompt)
 		}
 		if err != nil {
-			return nil, fmt.Errorf("read %s: %w", strings.ToLower(credentialLabel(field.Key)), err)
+			return nil, fmt.Errorf("read %s: %w", strings.ToLower(credentialFieldLabel(field)), err)
 		}
 		value := strings.TrimSpace(input)
 		if value == "" {
@@ -246,15 +240,13 @@ func promptCredentials(reader *bufio.Reader, stdout io.Writer, spec tts.Spec) (m
 // missingCredentialError explains how to supply a required credential.
 // interactive selects the wording for setup; otherwise the flag form is named.
 func missingCredentialError(field tts.CredentialField, interactive bool) error {
-	label := credentialLabel(field.Key)
-	if label == "API Key" {
-		label = "API key"
-	}
+	label := credentialFieldLabel(field)
 	var how string
 	switch {
 	case interactive:
 		how = fmt.Sprintf("%s is required", label)
 	case field.Key == "apiKey":
+		// --api-key is the documented shorthand for --credential apiKey=KEY.
 		how = "--api-key is required"
 	default:
 		how = fmt.Sprintf("--credential %s=VALUE is required", field.Key)

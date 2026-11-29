@@ -61,6 +61,27 @@ func TestNamesSorted(t *testing.T) {
 	}
 }
 
+func TestDefaultName(t *testing.T) {
+	// gcp is the marked default in the real registry.
+	if got := DefaultName(); got != "gcp" {
+		t.Fatalf("DefaultName() = %q, want gcp", got)
+	}
+	// A provider that sorts before gcp but is not marked Default must not win:
+	// the Default flag, not sorted order, decides.
+	defer registerForTest(Spec{Name: "aaa"})()
+	if got := DefaultName(); got != "gcp" {
+		t.Fatalf("DefaultName() = %q, want gcp (Default must win over sorted order)", got)
+	}
+}
+
+func TestDefaultNameFallsBackToFirstSorted(t *testing.T) {
+	defer clearDefaultsForTest()()
+	defer registerForTest(Spec{Name: "aaa"})()
+	if got := DefaultName(); got != "aaa" {
+		t.Fatalf("DefaultName() = %q, want aaa (first sorted when none is marked)", got)
+	}
+}
+
 func TestPlannedIsCopy(t *testing.T) {
 	defer setPlannedForTest([]string{"zeta", "yota"})()
 	first := Planned()

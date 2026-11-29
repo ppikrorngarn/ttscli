@@ -11,6 +11,9 @@ import (
 type CredentialField struct {
 	// Key is the map key stored in the profile, for example "apiKey".
 	Key string
+	// Label is the human-readable name shown in output, for example "API Key".
+	// When empty, the app derives one from Key.
+	Label string
 	// Prompt is shown by interactive setup when asking for the value.
 	Prompt string
 	// Help says where to obtain the value. It is shown when the value is missing.
@@ -32,6 +35,10 @@ type Spec struct {
 	// DefaultLang and DefaultVoice are offered by setup and used as fallbacks.
 	DefaultLang  string
 	DefaultVoice string
+	// Default marks the provider that setup offers first when several are
+	// available. At most one spec should set it; DefaultName falls back to the
+	// first name in sorted order when none does.
+	Default bool
 	// New constructs the provider. creds holds one entry per CredentialField.
 	// A nil httpClient means "use the provider's default".
 	New func(creds map[string]string, httpClient *http.Client) (Provider, error)
@@ -75,6 +82,22 @@ func Names() []string {
 	}
 	sort.Strings(names)
 	return names
+}
+
+// DefaultName returns the provider that setup should offer first: the spec
+// marked Default, or the first name in sorted order when none is marked. It
+// returns "" when no provider is registered.
+func DefaultName() string {
+	names := Names()
+	for _, name := range names {
+		if registry[name].Default {
+			return name
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return names[0]
 }
 
 // Planned returns the provider names that are announced but not implemented.

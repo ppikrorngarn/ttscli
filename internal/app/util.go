@@ -27,6 +27,7 @@ var (
 	newProvider                    = newProviderImpl
 	lookupSpec                     = tts.Lookup
 	providerNames                  = tts.Names
+	defaultProviderName            = tts.DefaultName
 	validateProviderName           = tts.ValidateName
 	loadConfig                     = config.LoadConfig
 	saveConfig                     = config.SaveConfig

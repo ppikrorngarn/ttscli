@@ -57,7 +57,7 @@ func TestRunSetupCommandEmptyAPIKey(t *testing.T) {
 	readPassword = func() ([]byte, error) { return []byte(""), nil } // empty API key
 
 	err := runSetupCommand(&bytes.Buffer{}, &bytes.Buffer{})
-	if err == nil || !strings.Contains(err.Error(), "API key is required") {
+	if err == nil || !strings.Contains(err.Error(), "API Key is required") {
 		t.Fatalf("expected api key required error, got: %v", err)
 	}
 }

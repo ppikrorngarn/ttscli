@@ -40,7 +40,7 @@ func runProfileList(stdout io.Writer) error {
 		fmt.Fprintln(stdout)
 		fmt.Fprintln(stdout, "Create your first profile with one of these commands:")
 		fmt.Fprintln(stdout, "  ttscli setup                              # Interactive setup wizard")
-		fmt.Fprintln(stdout, "  ttscli profile create --provider gcp --name default --api-key YOUR_KEY")
+		fmt.Fprintln(stdout, "  "+profileCreateExample())
 		return nil
 	}
 
@@ -74,6 +74,23 @@ func runProfileList(stdout io.Writer) error {
 	fmt.Fprintln(stdout, "  ttscli profile get <provider:name>")
 	fmt.Fprintln(stdout, "  ttscli profile delete <provider:name>")
 	return nil
+}
+
+// profileCreateExample renders a concrete "profile create" command for the
+// default provider using the credential keys its Spec declares, so the app
+// layer needs no provider name or credential key literal.
+func profileCreateExample() string {
+	name := defaultProviderName()
+	if name == "" {
+		name = "<provider>"
+	}
+	cmd := fmt.Sprintf("ttscli profile create --provider %s --name default", name)
+	if spec, ok := lookupSpec(name); ok {
+		for _, field := range spec.Credentials {
+			cmd += fmt.Sprintf(" --credential %s=VALUE", field.Key)
+		}
+	}
+	return cmd
 }
 
 func runProfileCreate(cfg cli.Config, stdout io.Writer) error {

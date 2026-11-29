@@ -39,8 +39,10 @@ func TestCredentialString(t *testing.T) {
 }
 
 func TestCredentialLabel(t *testing.T) {
+	// credentialLabel is the generic camelCase fallback; it no longer special
+	// cases "apiKey". Providers that need "API Key" set CredentialField.Label.
 	for key, want := range map[string]string{
-		"apiKey":          "API Key",
+		"apiKey":          "Api Key",
 		"region":          "Region",
 		"subscriptionKey": "Subscription Key",
 		"token":           "Token",
@@ -48,6 +50,20 @@ func TestCredentialLabel(t *testing.T) {
 		if got := credentialLabel(key); got != want {
 			t.Errorf("credentialLabel(%q) = %q, want %q", key, got, want)
 		}
+	}
+}
+
+func TestCredentialFieldLabel(t *testing.T) {
+	// A declared Label wins over the generic derivation from Key.
+	if got := credentialFieldLabel(tts.CredentialField{Key: "apiKey", Label: "API Key"}); got != "API Key" {
+		t.Errorf("expected declared Label to win, got %q", got)
+	}
+	// Without a Label (or with a blank one) the key is derived generically.
+	if got := credentialFieldLabel(tts.CredentialField{Key: "region"}); got != "Region" {
+		t.Errorf("expected generic fallback, got %q", got)
+	}
+	if got := credentialFieldLabel(tts.CredentialField{Key: "subscriptionKey", Label: "   "}); got != "Subscription Key" {
+		t.Errorf("expected blank Label to fall back, got %q", got)
 	}
 }
 

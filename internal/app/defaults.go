@@ -36,12 +36,12 @@ func profileVoiceMatchesLang(profile config.Profile, lang string) bool {
 	return profileLang == "" || strings.EqualFold(profileLang, lang)
 }
 
-// credentialLabel turns a credential key into a display label: "apiKey" -> "API Key",
-// "region" -> "Region", "subscriptionKey" -> "Subscription Key".
+// credentialLabel turns a credential key into a display label by splitting
+// camelCase: "region" -> "Region", "subscriptionKey" -> "Subscription Key".
+// It is the fallback for keys with no declared Label (and for providers the
+// registry does not know). Providers that need a specific spelling, such as
+// "apiKey" -> "API Key", set CredentialField.Label instead.
 func credentialLabel(key string) string {
-	if key == "apiKey" {
-		return "API Key"
-	}
 	var b strings.Builder
 	for i, r := range key {
 		if i == 0 {
@@ -54,6 +54,15 @@ func credentialLabel(key string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
+}
+
+// credentialFieldLabel returns the display label for a declared credential
+// field: its Label when set, otherwise the generic derivation from its Key.
+func credentialFieldLabel(field tts.CredentialField) string {
+	if strings.TrimSpace(field.Label) != "" {
+		return field.Label
+	}
+	return credentialLabel(field.Key)
 }
 
 // credentialLine is one "Label: value" pair ready for display.
@@ -87,7 +96,7 @@ func credentialLines(profile config.Profile) []credentialLine {
 		case strings.TrimSpace(value) == "":
 			value = "(not set)"
 		}
-		lines = append(lines, credentialLine{credentialLabel(field.Key), value})
+		lines = append(lines, credentialLine{credentialFieldLabel(field), value})
 	}
 	return lines
 }

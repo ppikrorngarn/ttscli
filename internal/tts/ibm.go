@@ -44,6 +44,7 @@ var ibmSpec = Spec{
 	Credentials: []CredentialField{
 		{
 			Key:    "apiKey",
+			Label:  "API Key",
 			Prompt: "Enter your IBM Cloud API key for the Text to Speech service: ",
 			Help:   "Find it in IBM Cloud > Resource list > your Text to Speech instance > Service credentials",
 			Secret: true,

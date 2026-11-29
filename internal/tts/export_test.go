@@ -14,3 +14,21 @@ func setPlannedForTest(names []string) func() {
 	plannedProviders = names
 	return func() { plannedProviders = saved }
 }
+
+// clearDefaultsForTest unmarks every provider's Default flag for the duration
+// of a test and returns a function that restores the previous flags.
+func clearDefaultsForTest() func() {
+	saved := make(map[string]bool, len(registry))
+	for name, spec := range registry {
+		saved[name] = spec.Default
+		spec.Default = false
+		registry[name] = spec
+	}
+	return func() {
+		for name, def := range saved {
+			spec := registry[name]
+			spec.Default = def
+			registry[name] = spec
+		}
+	}
+}
