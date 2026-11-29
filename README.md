@@ -15,7 +15,7 @@ This tool allows you to easily synthesize speech, save it to an MP3 file, or pla
 
 ## Prerequisites
 
-1. **Go:** Install Go `1.25+` (matches `go.mod`).
+1. **Go:** Install Go `1.26+` (matches `go.mod`).
 2. **Cloud Provider Credentials:** You need credentials for your chosen TTS provider.
    - **Google Cloud:** Google Cloud Console > APIs & Services > Credentials. Create an API Key and restrict it to the "Cloud Text-to-Speech API".
    - **Amazon Polly:** an IAM access key ID and secret with `polly:SynthesizeSpeech` and `polly:DescribeVoices`, plus the region (e.g. `us-east-1`).

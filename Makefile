@@ -21,7 +21,7 @@ clean:
 	@rm -f $(BINARY_NAME)
 	@rm -f *.mp3
 
-## run: Run the CLI (e.g., make run ARGS="--text 'Hello' --play")
+## run: Run the CLI (e.g., make run ARGS="speak --text 'Hello'")
 run: build
 	@./$(BINARY_NAME) $(ARGS)
 
