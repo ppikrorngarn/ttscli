@@ -107,7 +107,7 @@ func runWithProvider(cfg cli.Config, provider tts.Provider, stdout, stderr io.Wr
 
 	if cfg.Play {
 		fmt.Fprintln(stdout, "Playing audio...")
-		if err := playAudio(audioBytes, stdout, stderr); err != nil {
+		if err := playAudio(ctx, audioBytes, stdout, stderr); err != nil {
 			return fmt.Errorf("failed to play audio: %w", err)
 		}
 		fmt.Fprintln(stdout, "Playback complete.")

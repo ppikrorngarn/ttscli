@@ -2,6 +2,7 @@ package player
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -11,7 +12,7 @@ import (
 )
 
 func TestBuildPlayCommandDarwin(t *testing.T) {
-	cmd, err := buildPlayCommand("darwin", "/tmp/a.mp3", func(string) (string, error) {
+	cmd, err := buildPlayCommand(context.Background(), "darwin", "/tmp/a.mp3", func(string) (string, error) {
 		return "/usr/bin/afplay", nil
 	})
 	if err != nil {
@@ -23,7 +24,7 @@ func TestBuildPlayCommandDarwin(t *testing.T) {
 }
 
 func TestBuildPlayCommandDarwinMissingAfplay(t *testing.T) {
-	_, err := buildPlayCommand("darwin", "/tmp/a.mp3", func(string) (string, error) {
+	_, err := buildPlayCommand(context.Background(), "darwin", "/tmp/a.mp3", func(string) (string, error) {
 		return "", errors.New("missing")
 	})
 	if err == nil {
@@ -32,7 +33,7 @@ func TestBuildPlayCommandDarwinMissingAfplay(t *testing.T) {
 }
 
 func TestBuildPlayCommandAppendsFilePathAfterPlayerArgs(t *testing.T) {
-	cmd, err := buildPlayCommand("linux", "/tmp/a.mp3", func(file string) (string, error) {
+	cmd, err := buildPlayCommand(context.Background(), "linux", "/tmp/a.mp3", func(file string) (string, error) {
 		if file == "ffplay" {
 			return "/usr/bin/ffplay", nil
 		}
@@ -116,7 +117,7 @@ func TestBuildPlayCommandLinuxFallbackOrder(t *testing.T) {
 		}
 		return "", errors.New("missing")
 	}
-	cmd, err := buildPlayCommand("linux", "/tmp/a.mp3", lookPath)
+	cmd, err := buildPlayCommand(context.Background(), "linux", "/tmp/a.mp3", lookPath)
 	if err != nil {
 		t.Fatalf("buildPlayCommand returned error: %v", err)
 	}
@@ -135,7 +136,7 @@ func TestBuildPlayCommandLinuxPrefersMpg123(t *testing.T) {
 		}
 		return "", errors.New("missing")
 	}
-	cmd, err := buildPlayCommand("linux", "/tmp/a.mp3", lookPath)
+	cmd, err := buildPlayCommand(context.Background(), "linux", "/tmp/a.mp3", lookPath)
 	if err != nil {
 		t.Fatalf("buildPlayCommand returned error: %v", err)
 	}
@@ -151,7 +152,7 @@ func TestBuildPlayCommandLinuxFallsBackToPaplay(t *testing.T) {
 		}
 		return "", errors.New("missing")
 	}
-	cmd, err := buildPlayCommand("linux", "/tmp/a.mp3", lookPath)
+	cmd, err := buildPlayCommand(context.Background(), "linux", "/tmp/a.mp3", lookPath)
 	if err != nil {
 		t.Fatalf("buildPlayCommand returned error: %v", err)
 	}
@@ -161,7 +162,7 @@ func TestBuildPlayCommandLinuxFallsBackToPaplay(t *testing.T) {
 }
 
 func TestBuildPlayCommandLinuxNoPlayers(t *testing.T) {
-	_, err := buildPlayCommand("linux", "/tmp/a.mp3", func(string) (string, error) {
+	_, err := buildPlayCommand(context.Background(), "linux", "/tmp/a.mp3", func(string) (string, error) {
 		return "", errors.New("missing")
 	})
 	if err == nil {
@@ -179,7 +180,7 @@ func TestBuildPlayCommandWindowsPrefersMpg123(t *testing.T) {
 		}
 		return "", errors.New("missing")
 	}
-	cmd, err := buildPlayCommand("windows", `C:\Temp\a.mp3`, lookPath)
+	cmd, err := buildPlayCommand(context.Background(), "windows", `C:\Temp\a.mp3`, lookPath)
 	if err != nil {
 		t.Fatalf("buildPlayCommand returned error: %v", err)
 	}
@@ -195,7 +196,7 @@ func TestBuildPlayCommandWindowsFallsBackToFfplay(t *testing.T) {
 		}
 		return "", errors.New("missing")
 	}
-	cmd, err := buildPlayCommand("windows", `C:\Temp\a.mp3`, lookPath)
+	cmd, err := buildPlayCommand(context.Background(), "windows", `C:\Temp\a.mp3`, lookPath)
 	if err != nil {
 		t.Fatalf("buildPlayCommand returned error: %v", err)
 	}
@@ -205,7 +206,7 @@ func TestBuildPlayCommandWindowsFallsBackToFfplay(t *testing.T) {
 }
 
 func TestBuildPlayCommandWindowsNoPlayers(t *testing.T) {
-	_, err := buildPlayCommand("windows", `C:\Temp\a.mp3`, func(string) (string, error) {
+	_, err := buildPlayCommand(context.Background(), "windows", `C:\Temp\a.mp3`, func(string) (string, error) {
 		return "", errors.New("missing")
 	})
 	if err == nil {
@@ -214,7 +215,7 @@ func TestBuildPlayCommandWindowsNoPlayers(t *testing.T) {
 }
 
 func TestBuildPlayCommandUnsupportedOS(t *testing.T) {
-	_, err := buildPlayCommand("plan9", "/tmp/a.mp3", func(string) (string, error) {
+	_, err := buildPlayCommand(context.Background(), "plan9", "/tmp/a.mp3", func(string) (string, error) {
 		return "", nil
 	})
 	if err == nil {
@@ -230,7 +231,7 @@ func TestPlayAudioCreateTempError(t *testing.T) {
 		return nil, errors.New("create temp failed")
 	}
 
-	err := PlayAudio([]byte("audio"), &bytes.Buffer{}, &bytes.Buffer{})
+	err := PlayAudio(context.Background(), []byte("audio"), &bytes.Buffer{}, &bytes.Buffer{})
 	if err == nil {
 		t.Fatal("expected create temp file error")
 	}
@@ -240,11 +241,11 @@ func TestPlayAudioBuildCommandError(t *testing.T) {
 	reset := stubPlayerDeps()
 	defer reset()
 
-	playCommand = func(goos, filePath string, lookPath func(file string) (string, error)) (*exec.Cmd, error) {
+	playCommand = func(ctx context.Context, goos, filePath string, lookPath func(file string) (string, error)) (*exec.Cmd, error) {
 		return nil, errors.New("build command failed")
 	}
 
-	err := PlayAudio([]byte("audio"), &bytes.Buffer{}, &bytes.Buffer{})
+	err := PlayAudio(context.Background(), []byte("audio"), &bytes.Buffer{}, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "build player command") {
 		t.Fatalf("expected build player command error, got: %v", err)
 	}
@@ -258,7 +259,7 @@ func TestPlayAudioWriteTempError(t *testing.T) {
 		return 0, errors.New("write failed")
 	}
 
-	err := PlayAudio([]byte("audio"), &bytes.Buffer{}, &bytes.Buffer{})
+	err := PlayAudio(context.Background(), []byte("audio"), &bytes.Buffer{}, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "write temp file") {
 		t.Fatalf("expected write temp file error, got: %v", err)
 	}
@@ -277,7 +278,7 @@ func TestPlayAudioCloseTempError(t *testing.T) {
 		return nil
 	}
 
-	err := PlayAudio([]byte("audio"), &bytes.Buffer{}, &bytes.Buffer{})
+	err := PlayAudio(context.Background(), []byte("audio"), &bytes.Buffer{}, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "close temp file") {
 		t.Fatalf("expected close temp file error, got: %v", err)
 	}
@@ -287,14 +288,14 @@ func TestPlayAudioRunCommandError(t *testing.T) {
 	reset := stubPlayerDeps()
 	defer reset()
 
-	playCommand = func(goos, filePath string, lookPath func(file string) (string, error)) (*exec.Cmd, error) {
+	playCommand = func(ctx context.Context, goos, filePath string, lookPath func(file string) (string, error)) (*exec.Cmd, error) {
 		return exec.Command("echo"), nil
 	}
 	runCommand = func(_ *exec.Cmd) error {
 		return errors.New("run failed")
 	}
 
-	err := PlayAudio([]byte("audio"), &bytes.Buffer{}, &bytes.Buffer{})
+	err := PlayAudio(context.Background(), []byte("audio"), &bytes.Buffer{}, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "run player command") {
 		t.Fatalf("expected run player command error, got: %v", err)
 	}
@@ -304,7 +305,7 @@ func TestPlayAudioRemoveTempWarning(t *testing.T) {
 	reset := stubPlayerDeps()
 	defer reset()
 
-	playCommand = func(goos, filePath string, lookPath func(file string) (string, error)) (*exec.Cmd, error) {
+	playCommand = func(ctx context.Context, goos, filePath string, lookPath func(file string) (string, error)) (*exec.Cmd, error) {
 		return exec.Command("echo"), nil
 	}
 	runCommand = func(_ *exec.Cmd) error { return nil }
@@ -313,13 +314,78 @@ func TestPlayAudioRemoveTempWarning(t *testing.T) {
 	}
 
 	var stderr bytes.Buffer
-	err := PlayAudio([]byte("audio"), &bytes.Buffer{}, &stderr)
+	err := PlayAudio(context.Background(), []byte("audio"), &bytes.Buffer{}, &stderr)
 	if err != nil {
 		t.Fatalf("expected nil error, got: %v", err)
 	}
 	if !strings.Contains(stderr.String(), "warning: failed to remove temp file") {
 		t.Fatalf("expected cleanup warning in stderr, got: %q", stderr.String())
 	}
+}
+
+func TestPlayAudioCancelledContext(t *testing.T) {
+	reset := stubPlayerDeps()
+	defer reset()
+
+	playCommand = func(ctx context.Context, goos, filePath string, lookPath func(file string) (string, error)) (*exec.Cmd, error) {
+		return helperPlayerCommand(ctx), nil
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	err := PlayAudio(ctx, []byte("audio"), &bytes.Buffer{}, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "run player command") {
+		t.Fatalf("expected run player command error, got: %v", err)
+	}
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected context.Canceled cause, got: %v", err)
+	}
+}
+
+func TestPlayAudioLiveContext(t *testing.T) {
+	reset := stubPlayerDeps()
+	defer reset()
+
+	playCommand = func(ctx context.Context, goos, filePath string, lookPath func(file string) (string, error)) (*exec.Cmd, error) {
+		return helperPlayerCommand(ctx), nil
+	}
+
+	if err := PlayAudio(context.Background(), []byte("audio"), &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+		t.Fatalf("expected playback to succeed with a live context, got: %v", err)
+	}
+}
+
+func TestBuildPlayCommandBindsContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	cmd, err := buildPlayCommand(ctx, "darwin", "/tmp/a.mp3", func(file string) (string, error) {
+		return "/usr/bin/" + file, nil
+	})
+	if err != nil {
+		t.Fatalf("buildPlayCommand returned error: %v", err)
+	}
+	// exec.CommandContext marks the command with a Cancel hook; a plain
+	// exec.Command would leave it nil and ignore cancellation.
+	if cmd.Cancel == nil {
+		t.Fatal("expected player command to be bound to ctx via exec.CommandContext")
+	}
+}
+
+// helperPlayerCommand re-executes the test binary as a stand-in player that
+// exits immediately. A cancelled context must prevent it from running at all.
+func helperPlayerCommand(ctx context.Context) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=TestHelperProcess")
+	cmd.Env = append(os.Environ(), "GO_WANT_HELPER_PROCESS=1")
+	return cmd
+}
+
+func TestHelperProcess(t *testing.T) {
+	if os.Getenv("GO_WANT_HELPER_PROCESS") != "1" {
+		return
+	}
+	os.Exit(0)
 }
 
 func stubPlayerDeps() func() {

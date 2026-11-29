@@ -22,7 +22,7 @@ func TestRunSpeakMode(t *testing.T) {
 		return cli.Config{Mode: cli.ModeSpeak, Text: "hello", Lang: "en-US", Voice: "en-US-Neural2-F", Play: true}, nil
 	}
 	playCalled := false
-	playAudio = func(audio []byte, stdout, stderr io.Writer) error {
+	playAudio = func(ctx context.Context, audio []byte, stdout, stderr io.Writer) error {
 		playCalled = true
 		return nil
 	}
@@ -137,7 +137,7 @@ func TestRunPlayAudioError(t *testing.T) {
 	parseArgs = func(args []string, stderr io.Writer) (cli.Config, error) {
 		return cli.Config{Mode: cli.ModeSpeak, Text: "hello", Lang: "en-US", Voice: "en-US-Neural2-F", Play: true}, nil
 	}
-	playAudio = func(audio []byte, stdout, stderr io.Writer) error {
+	playAudio = func(ctx context.Context, audio []byte, stdout, stderr io.Writer) error {
 		return errors.New("no audio device")
 	}
 
@@ -147,6 +147,28 @@ func TestRunPlayAudioError(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "no audio device") {
 		t.Errorf("expected underlying cause in error, got: %v", err)
+	}
+}
+
+func TestRunPlayAudioReceivesSignalContext(t *testing.T) {
+	reset := stubAppDeps()
+	defer reset()
+
+	parseArgs = func(args []string, stderr io.Writer) (cli.Config, error) {
+		return cli.Config{Mode: cli.ModeSpeak, Text: "hello", Lang: "en-US", Voice: "en-US-Neural2-F", Play: true}, nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	newAppCtx = func() (context.Context, context.CancelFunc) { return ctx, cancel }
+	playAudio = func(gotCtx context.Context, audio []byte, stdout, stderr io.Writer) error {
+		if gotCtx != ctx {
+			t.Error("expected playAudio to receive the app signal context")
+		}
+		return nil
+	}
+
+	if err := Run([]string{"speak", "--text", "hello"}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+		t.Fatalf("Run returned error: %v", err)
 	}
 }
 

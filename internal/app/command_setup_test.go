@@ -29,7 +29,7 @@ func TestRunSetupCommandSuccess(t *testing.T) {
 			},
 		}, nil
 	}
-	playAudio = func(audio []byte, stdout, stderr io.Writer) error { return nil }
+	playAudio = func(_ context.Context, audio []byte, stdout, stderr io.Writer) error { return nil }
 	readPassword = func() ([]byte, error) { return []byte("my-api-key"), nil }
 	// default lang (enter), default voice (enter), no sound check
 	setupInput = strings.NewReader("\n\nn\n")
@@ -169,7 +169,7 @@ func TestRunSetupCommandSoundCheck(t *testing.T) {
 		}, nil
 	}
 	playCalled := false
-	playAudio = func(audio []byte, stdout, stderr io.Writer) error {
+	playAudio = func(_ context.Context, audio []byte, stdout, stderr io.Writer) error {
 		playCalled = true
 		return nil
 	}
@@ -220,5 +220,121 @@ func TestRunSetupCommandKeepsExistingActive(t *testing.T) {
 	}
 	if strings.Contains(stdout.String(), "Status:    Active") {
 		t.Errorf("expected no active status for the non-active new profile, got: %q", stdout.String())
+	}
+}
+
+func TestRunSetupCommandSoundCheckEOFAborts(t *testing.T) {
+	reset := stubAppDeps()
+	defer reset()
+
+	loadConfig = func() (config.Config, error) {
+		return config.Config{Profiles: map[string]config.Profile{}}, nil
+	}
+	newProvider = func(profile config.Profile) (tts.Provider, error) {
+		return &fakeTTSClient{
+			listVoicesFn: func(ctx context.Context, lang string) ([]tts.Voice, error) {
+				return []tts.Voice{{Name: "en-US-Neural2-F"}}, nil
+			},
+			synthesizeFn: func(ctx context.Context, req tts.SynthRequest) ([]byte, error) {
+				t.Error("EOF at the sound check prompt must not start a billed synthesis")
+				return nil, nil
+			},
+		}, nil
+	}
+	playAudio = func(ctx context.Context, audio []byte, stdout, stderr io.Writer) error {
+		t.Error("EOF at the sound check prompt must not play audio")
+		return nil
+	}
+	readPassword = func() ([]byte, error) { return []byte("my-api-key"), nil }
+	// default lang (enter), default voice (enter), then Ctrl-D at the prompt
+	setupInput = strings.NewReader("\n\n")
+
+	err := runSetupCommand(&bytes.Buffer{}, &bytes.Buffer{})
+	if !errors.Is(err, io.EOF) {
+		t.Fatalf("expected io.EOF abort, got: %v", err)
+	}
+	if !strings.Contains(err.Error(), "read sound check choice") {
+		t.Errorf("expected sound check choice context in error, got: %v", err)
+	}
+}
+
+// setupLineReader serves one line per Read call and records whether a signal
+// context was active at each read, so tests can assert that prompts run with
+// default signal handling (Ctrl-C not swallowed).
+type setupLineReader struct {
+	lines  []string
+	pos    int
+	active *int
+	reads  []bool
+}
+
+func (r *setupLineReader) Read(p []byte) (int, error) {
+	r.reads = append(r.reads, *r.active > 0)
+	if r.pos >= len(r.lines) {
+		return 0, io.EOF
+	}
+	n := copy(p, r.lines[r.pos])
+	r.pos++
+	return n, nil
+}
+
+func TestRunSetupCommandSignalContextScopedToNetworkCalls(t *testing.T) {
+	reset := stubAppDeps()
+	defer reset()
+
+	loadConfig = func() (config.Config, error) {
+		return config.Config{Profiles: map[string]config.Profile{}}, nil
+	}
+
+	active := 0
+	newAppCtx = func() (context.Context, context.CancelFunc) {
+		active++
+		ctx, cancel := context.WithCancel(context.Background())
+		return ctx, func() {
+			active--
+			cancel()
+		}
+	}
+
+	input := &setupLineReader{lines: []string{"\n", "\n", "y\n"}, active: &active}
+	setupInput = input
+
+	newProvider = func(profile config.Profile) (tts.Provider, error) {
+		return &fakeTTSClient{
+			listVoicesFn: func(ctx context.Context, lang string) ([]tts.Voice, error) {
+				if active == 0 {
+					t.Error("expected an active signal context during ListVoices")
+				}
+				return []tts.Voice{{Name: "en-US-Neural2-F"}}, nil
+			},
+			synthesizeFn: func(ctx context.Context, req tts.SynthRequest) ([]byte, error) {
+				if active == 0 {
+					t.Error("expected an active signal context during sound check synthesis")
+				}
+				return []byte("audio"), nil
+			},
+		}, nil
+	}
+	playAudio = func(ctx context.Context, audio []byte, stdout, stderr io.Writer) error {
+		if active == 0 {
+			t.Error("expected an active signal context during playback")
+		}
+		return nil
+	}
+	readPassword = func() ([]byte, error) { return []byte("my-api-key"), nil }
+
+	if err := runSetupCommand(&bytes.Buffer{}, &bytes.Buffer{}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(input.reads) != 3 {
+		t.Fatalf("expected 3 prompt reads (lang, voice, sound check), got %d", len(input.reads))
+	}
+	for i, wasActive := range input.reads {
+		if wasActive {
+			t.Errorf("prompt read %d ran while a signal context was active; Ctrl-C would be swallowed", i)
+		}
+	}
+	if active != 0 {
+		t.Errorf("expected all signal contexts to be stopped, %d still active", active)
 	}
 }

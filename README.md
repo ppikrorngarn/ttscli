@@ -123,6 +123,7 @@ This tool allows you to easily synthesize speech, save it to an MP3 file, or pla
     This guided flow asks which provider to use (Enter picks `gcp`), then for that provider's credentials, a default language and a default voice, validates the credentials against the provider's API, and can run a sound check.
     Press Enter on language/voice prompts to use the provider's built-in defaults (see the table under "Provider credentials" below).
     **Note:** Secret inputs such as API keys are masked (hidden) as you type or paste.
+    Ctrl-C/SIGTERM cancels validation, synthesis, and audio playback; at interactive prompts Ctrl-C keeps its normal interrupt behavior. Ctrl-D (end of input) at the sound-check prompt aborts setup instead of accepting the `[Y/n]` default, so it never starts a billed sound check.
 
 ### Contributor Setup
 
@@ -467,7 +468,8 @@ internal/config/     JSON config file I/O and profile CRUD as Config methods (Lo
                      path resolution (local next to the binary, falling back to the user
                      config directory).
 internal/player/     Cross-platform audio playback. macOS: afplay. Linux: mpg123/paplay/ffplay.
-                     Windows: mpg123 or ffplay (requires install).
+                     Windows: mpg123 or ffplay (requires install). Playback is context-aware:
+                     cancelling the context (Ctrl-C/SIGTERM) stops the player.
 internal/tts/        Provider interface and shared types (provider.go), the provider registry
                      and name lookup (registry.go), shared HTTP plumbing (httpx.go), and one
                      file per provider implementation (gcp.go, aws.go, azure.go, ibm.go,
