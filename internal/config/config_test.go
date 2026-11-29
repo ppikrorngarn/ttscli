@@ -234,6 +234,52 @@ func TestLoadConfigParseError(t *testing.T) {
 	}
 }
 
+func TestLoadConfigStringCredentials(t *testing.T) {
+	reset := stubConfigDeps()
+	defer reset()
+
+	readFile = func(path string) ([]byte, error) {
+		return []byte(`{"profiles":{"gcp:default":{"provider":"gcp","name":"default","credentials":{"apiKey":"my-key"}}}}`), nil
+	}
+
+	cfg, err := LoadConfig()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got := cfg.Profiles["gcp:default"].Credentials["apiKey"]; got != "my-key" {
+		t.Errorf("expected apiKey to load as a string, got %q", got)
+	}
+}
+
+func TestLoadConfigNonStringCredential(t *testing.T) {
+	reset := stubConfigDeps()
+	defer reset()
+
+	for name, value := range map[string]string{
+		"number": `123`,
+		"bool":   `true`,
+		"object": `{"nested":"x"}`,
+		"array":  `["x"]`,
+	} {
+		readFile = func(path string) ([]byte, error) {
+			return []byte(`{"profiles":{"gcp:default":{"provider":"gcp","name":"default","credentials":{"apiKey":` + value + `}}}}`), nil
+		}
+
+		_, err := LoadConfig()
+		if err == nil {
+			t.Fatalf("%s: expected error for non-string credential value", name)
+		}
+		var typeErr *json.UnmarshalTypeError
+		if !errors.As(err, &typeErr) {
+			t.Errorf("%s: expected JSON type error, got: %v", name, err)
+		}
+		expectedPath := filepath.FromSlash("/tmp/usercfg/ttscli/config.json")
+		if !strings.Contains(err.Error(), expectedPath) {
+			t.Errorf("%s: expected error to include config path, got: %v", name, err)
+		}
+	}
+}
+
 func TestParseProfileKeyValid(t *testing.T) {
 	key, provider, name, err := ParseProfileKey("gcp:default")
 	if err != nil {

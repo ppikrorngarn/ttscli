@@ -29,16 +29,12 @@ func TestMaskAPIKey(t *testing.T) {
 }
 
 func TestCredentialString(t *testing.T) {
-	p := config.Profile{Credentials: map[string]interface{}{"apiKey": "  mykey  "}}
+	p := config.Profile{Credentials: map[string]string{"apiKey": "  mykey  "}}
 	if got := credentialString(p, "apiKey"); got != "mykey" {
 		t.Errorf("expected mykey, got %q", got)
 	}
 	if got := credentialString(config.Profile{}, "apiKey"); got != "" {
 		t.Errorf("expected empty string for nil credentials, got %q", got)
-	}
-	p3 := config.Profile{Credentials: map[string]interface{}{"apiKey": 123}}
-	if got := credentialString(p3, "apiKey"); got != "" {
-		t.Errorf("expected empty string for wrong type, got %q", got)
 	}
 }
 
@@ -59,7 +55,7 @@ func TestCredentialLinesKnownProviderMasksSecrets(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	p := config.Profile{Provider: "gcp", Credentials: map[string]interface{}{"apiKey": "secret-1234"}}
+	p := config.Profile{Provider: "gcp", Credentials: map[string]string{"apiKey": "secret-1234"}}
 	lines := credentialLines(p)
 	if len(lines) != 1 || lines[0].label != "API Key" || lines[0].value != "****1234" {
 		t.Fatalf("unexpected lines: %+v", lines)
@@ -71,7 +67,7 @@ func TestCredentialLinesSecretAndPlainFields(t *testing.T) {
 	defer reset()
 	stubFakeProvider()
 
-	p := config.Profile{Provider: "fake", Credentials: map[string]interface{}{"token": "tok-9999", "region": "eastus"}}
+	p := config.Profile{Provider: "fake", Credentials: map[string]string{"token": "tok-9999", "region": "eastus"}}
 	lines := credentialLines(p)
 	if len(lines) != 2 {
 		t.Fatalf("expected 2 lines, got %+v", lines)
@@ -83,7 +79,7 @@ func TestCredentialLinesSecretAndPlainFields(t *testing.T) {
 		t.Errorf("plain field should be shown: %+v", lines[1])
 	}
 
-	missing := credentialLines(config.Profile{Provider: "fake", Credentials: map[string]interface{}{"token": "tok-9999"}})
+	missing := credentialLines(config.Profile{Provider: "fake", Credentials: map[string]string{"token": "tok-9999"}})
 	if missing[1].value != "(not set)" {
 		t.Errorf("missing plain field should read (not set), got %+v", missing[1])
 	}
@@ -93,7 +89,7 @@ func TestCredentialLinesUnknownProviderMasksEverything(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 
-	p := config.Profile{Provider: "mystery", Credentials: map[string]interface{}{"zeta": "zz-1111", "alpha": "aa-2222"}}
+	p := config.Profile{Provider: "mystery", Credentials: map[string]string{"zeta": "zz-1111", "alpha": "aa-2222"}}
 	lines := credentialLines(p)
 	if len(lines) != 2 || lines[0].label != "Alpha" || lines[0].value != "****2222" || lines[1].label != "Zeta" || lines[1].value != "****1111" {
 		t.Fatalf("expected sorted, fully masked lines, got %+v", lines)

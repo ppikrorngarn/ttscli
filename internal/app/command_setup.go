@@ -215,8 +215,8 @@ func chooseSetupProvider(reader *bufio.Reader, stdout io.Writer) (tts.Spec, erro
 
 // promptCredentials asks for every credential the provider declares. Secret
 // fields use the masked password prompt.
-func promptCredentials(reader *bufio.Reader, stdout io.Writer, spec tts.Spec) (map[string]interface{}, error) {
-	creds := make(map[string]interface{}, len(spec.Credentials))
+func promptCredentials(reader *bufio.Reader, stdout io.Writer, spec tts.Spec) (map[string]string, error) {
+	creds := make(map[string]string, len(spec.Credentials))
 	for _, field := range spec.Credentials {
 		prompt := field.Prompt
 		if strings.TrimSpace(prompt) == "" {

@@ -18,10 +18,10 @@ const (
 )
 
 type Profile struct {
-	Provider    string                 `json:"provider"`
-	Name        string                 `json:"name"`
-	Credentials map[string]interface{} `json:"credentials"`
-	Defaults    map[string]string      `json:"defaults"`
+	Provider    string            `json:"provider"`
+	Name        string            `json:"name"`
+	Credentials map[string]string `json:"credentials"`
+	Defaults    map[string]string `json:"defaults"`
 }
 
 type Config struct {

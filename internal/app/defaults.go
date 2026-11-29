@@ -94,10 +94,7 @@ func credentialLines(profile config.Profile) []credentialLine {
 
 // credentialString returns the trimmed string value stored under key, or "".
 func credentialString(profile config.Profile, key string) string {
-	if raw, ok := profile.Credentials[key].(string); ok {
-		return strings.TrimSpace(raw)
-	}
-	return ""
+	return strings.TrimSpace(profile.Credentials[key])
 }
 
 // maskAPIKey hides all but the last four characters of the key for display.

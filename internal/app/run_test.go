@@ -108,7 +108,7 @@ func stubAppDeps() func() {
 				"gcp:default": {
 					Provider: "gcp",
 					Name:     "default",
-					Credentials: map[string]interface{}{
+					Credentials: map[string]string{
 						"apiKey": "test-api-key",
 					},
 					Defaults: map[string]string{

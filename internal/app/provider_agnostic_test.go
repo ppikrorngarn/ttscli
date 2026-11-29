@@ -224,7 +224,7 @@ func TestRunProfileGetSecondProviderMasksOnlySecrets(t *testing.T) {
 				"fake:work": {
 					Provider:    "fake",
 					Name:        "work",
-					Credentials: map[string]interface{}{"token": "tok-1234", "region": "eastus"},
+					Credentials: map[string]string{"token": "tok-1234", "region": "eastus"},
 					Defaults:    map[string]string{"lang": "xx-XX"},
 				},
 			},
@@ -257,7 +257,7 @@ func TestRunDoctorCommandChecksCredentialsThroughProvider(t *testing.T) {
 			ActiveProvider: "fake",
 			ActiveProfile:  "work",
 			Profiles: map[string]config.Profile{
-				"fake:work": {Provider: "fake", Name: "work", Credentials: map[string]interface{}{"token": "t", "region": "r"}},
+				"fake:work": {Provider: "fake", Name: "work", Credentials: map[string]string{"token": "t", "region": "r"}},
 			},
 		}, nil
 	}

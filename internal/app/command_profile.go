@@ -162,8 +162,8 @@ func runProfileCreate(cfg cli.Config, stdout io.Writer) error {
 // collectCreateCredentials merges --api-key and --credential flags and checks
 // that every field the provider declares is present. Undeclared keys are kept
 // so a profile can carry provider-specific extras, but declared ones win.
-func collectCreateCredentials(cfg cli.Config, spec tts.Spec) (map[string]interface{}, error) {
-	creds := make(map[string]interface{}, len(cfg.Credentials)+1)
+func collectCreateCredentials(cfg cli.Config, spec tts.Spec) (map[string]string, error) {
+	creds := make(map[string]string, len(cfg.Credentials)+1)
 	for key, value := range cfg.Credentials {
 		creds[key] = value
 	}
@@ -174,9 +174,7 @@ func collectCreateCredentials(cfg cli.Config, spec tts.Spec) (map[string]interfa
 		creds["apiKey"] = cfg.APIKey
 	}
 	for _, field := range spec.Credentials {
-		raw, ok := creds[field.Key]
-		value, isString := raw.(string)
-		if !ok || !isString || strings.TrimSpace(value) == "" {
+		if strings.TrimSpace(creds[field.Key]) == "" {
 			return nil, missingCredentialError(field, false)
 		}
 	}

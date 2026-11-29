@@ -245,6 +245,8 @@ If you run one of the not-yet-live-verified providers and hit a problem, please 
 }
 ```
 
+All `credentials` values must be JSON strings. A hand-edited config with a non-string credential value (a number, boolean, object, or array) fails to load with an error naming the config file.
+
 Prefer managing profiles via the `ttscli profile` subcommands (see [Command Reference](#command-reference)) rather than editing this file by hand.
 
 
