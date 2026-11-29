@@ -6,18 +6,15 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 )
 
 const (
-	GoogleTTSBaseURL   = "https://texttospeech.googleapis.com"
-	defaultHTTPTimeout = 30 * time.Second
-	apiPathSynthesize  = "/v1/text:synthesize"
-	apiPathVoices      = "/v1/voices"
+	GoogleTTSBaseURL  = "https://texttospeech.googleapis.com"
+	apiPathSynthesize = "/v1/text:synthesize"
+	apiPathVoices     = "/v1/voices"
 )
 
 type GCPClient struct {
@@ -53,14 +50,10 @@ type listVoicesResponse struct {
 // NewGCPClient returns a Google Cloud Text-to-Speech provider authenticated with an API key.
 // A nil httpClient selects a default client with a 30 second timeout.
 func NewGCPClient(apiKey string, httpClient *http.Client) *GCPClient {
-	client := httpClient
-	if client == nil {
-		client = &http.Client{Timeout: defaultHTTPTimeout}
-	}
 	return &GCPClient{
 		baseURL:    GoogleTTSBaseURL,
 		apiKey:     apiKey,
-		httpClient: client,
+		httpClient: defaultClient(httpClient),
 	}
 }
 
@@ -152,39 +145,17 @@ func (c *GCPClient) ListVoices(ctx context.Context, langCode string) ([]Voice, e
 }
 
 func (c *GCPClient) buildRequestURL(path string, extraParams url.Values) (string, error) {
-	baseURL, err := url.Parse(c.baseURL)
-	if err != nil {
-		return "", err
-	}
-
-	params := url.Values{}
-	for k, values := range extraParams {
-		for _, v := range values {
-			params.Add(k, v)
-		}
-	}
-
-	ref := &url.URL{
-		Path:     path,
-		RawQuery: params.Encode(),
-	}
-	return baseURL.ResolveReference(ref).String(), nil
+	return joinURL(c.baseURL, path, extraParams.Encode())
 }
 
 func (c *GCPClient) do(req *http.Request) ([]byte, error) {
 	req.Header.Set("X-Goog-Api-Key", c.apiKey)
-	resp, err := c.httpClient.Do(req)
+	body, _, status, err := doRequest(c.httpClient, req)
 	if err != nil {
-		return nil, fmt.Errorf("http call: %w", err)
+		return nil, err
 	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("read response: %w", err)
-	}
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return nil, formatAPIError(resp.StatusCode, body)
+	if status < 200 || status > 299 {
+		return nil, formatAPIError(status, body)
 	}
 	return body, nil
 }

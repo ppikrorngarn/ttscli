@@ -144,7 +144,7 @@ If you use these tools often, add the same line to your shell profile.
 
 Providers are registered in `internal/tts/registry.go`. The app layer (`setup`, `profile`, `doctor`, `speak`) never names a provider; it reads everything from the provider's `Spec`. To add one:
 
-1. Implement the `tts.Provider` interface in a new file, e.g. `internal/tts/azure.go`, using plain `net/http` like `gcp.go` does.
+1. Implement the `tts.Provider` interface in a new file, e.g. `internal/tts/azure.go`, using plain `net/http` like `gcp.go` does. Reuse the shared HTTP helpers in `internal/tts/httpx.go` (default client, URL joining, request execution with a response size cap, body previews, audio content-type and language checks); the provider file should only add auth and error-body parsing.
 2. Add a `tts.Spec` for it to the `registry` map: name, display name, the credential fields it needs (each with a prompt, a help line and whether it is secret), default language and voice, and a constructor.
 3. Test it with `net/http/httptest` the way `gcp_test.go` does. `registry_test.go` shows how to exercise the registry with a fake provider.
 
@@ -463,8 +463,9 @@ internal/config/     JSON config file I/O. Profile CRUD. Two-step path resolutio
 internal/player/     Cross-platform audio playback. macOS: afplay. Linux: mpg123/paplay/ffplay.
                      Windows: mpg123 or ffplay (requires install).
 internal/tts/        Provider interface and shared types (provider.go), the provider registry
-                     with per-provider credential specs (registry.go), and one file per
-                     provider implementation (gcp.go, aws.go, azure.go, ibm.go, alibaba.go).
+                     with per-provider credential specs (registry.go), shared HTTP plumbing
+                     (httpx.go), and one file per provider implementation (gcp.go, aws.go,
+                     azure.go, ibm.go, alibaba.go).
 ```
 
 Packages under `internal/` use small, package-level function variables (e.g. `readFile`, `writeFile`, `lookupEnv`) for dependency injection, so tests can stub the filesystem, environment, and HTTP calls without real I/O.

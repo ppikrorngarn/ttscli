@@ -20,7 +20,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"sort"
@@ -35,8 +34,6 @@ const (
 
 	awsEngineNeural   = "neural"
 	awsEngineStandard = "standard"
-
-	awsErrorBodyPreview = 200
 )
 
 var awsSpec = Spec{
@@ -113,16 +110,12 @@ func AWSEndpoint(region string) string {
 // access key pair. A nil httpClient selects a default client with a 30 second
 // timeout.
 func NewAWSClient(accessKeyID, secretAccessKey, region string, httpClient *http.Client) *AWSClient {
-	client := httpClient
-	if client == nil {
-		client = &http.Client{Timeout: defaultHTTPTimeout}
-	}
 	return &AWSClient{
 		baseURL:         AWSEndpoint(region),
 		accessKeyID:     accessKeyID,
 		secretAccessKey: secretAccessKey,
 		region:          region,
-		httpClient:      client,
+		httpClient:      defaultClient(httpClient),
 		now:             time.Now,
 	}
 }
@@ -216,7 +209,7 @@ func (c *AWSClient) synthesize(ctx context.Context, text, languageCode, voiceID,
 	if len(body) == 0 {
 		return nil, fmt.Errorf("empty audio stream in response")
 	}
-	if contentType != "" && !strings.HasPrefix(strings.ToLower(contentType), "audio/") {
+	if !isAudioContentType(contentType) {
 		return nil, fmt.Errorf("expected audio response, got content type %q: %s", contentType, previewBody(body))
 	}
 	return body, nil
@@ -290,22 +283,8 @@ func mapAWSVoice(v awsVoice) Voice {
 	}
 }
 
-func voiceSpeaks(v Voice, langCode string) bool {
-	for _, code := range v.LanguageCodes {
-		if strings.EqualFold(code, langCode) {
-			return true
-		}
-	}
-	return false
-}
-
 func (c *AWSClient) buildRequestURL(path string, params url.Values) (string, error) {
-	baseURL, err := url.Parse(c.baseURL)
-	if err != nil {
-		return "", err
-	}
-	ref := &url.URL{Path: path, RawQuery: params.Encode()}
-	return baseURL.ResolveReference(ref).String(), nil
+	return joinURL(c.baseURL, path, params.Encode())
 }
 
 // do signs req with SigV4 and executes it. payload must be the exact body
@@ -314,27 +293,14 @@ func (c *AWSClient) buildRequestURL(path string, params url.Values) (string, err
 func (c *AWSClient) do(req *http.Request, payload []byte) ([]byte, string, error) {
 	c.sign(req, payload)
 
-	resp, err := c.httpClient.Do(req)
+	body, header, status, err := doRequest(c.httpClient, req)
 	if err != nil {
-		return nil, "", fmt.Errorf("http call: %w", err)
+		return nil, "", err
 	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, "", fmt.Errorf("read response: %w", err)
+	if status < 200 || status > 299 {
+		return nil, "", newAWSAPIError(status, header.Get("x-amzn-ErrorType"), body)
 	}
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return nil, "", newAWSAPIError(resp.StatusCode, resp.Header.Get("x-amzn-ErrorType"), body)
-	}
-	return body, resp.Header.Get("Content-Type"), nil
-}
-
-func previewBody(body []byte) string {
-	if len(body) > awsErrorBodyPreview {
-		body = body[:awsErrorBodyPreview]
-	}
-	return strings.TrimSpace(string(body))
+	return body, header.Get("Content-Type"), nil
 }
 
 // awsAPIError is a non-2xx answer from Polly. Polly speaks the AWS REST-JSON

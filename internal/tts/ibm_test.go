@@ -348,8 +348,8 @@ func TestIBMClientSynthesizeNonAudioBodySnippetIsBounded(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected non-audio error")
 	}
-	if strings.Contains(err.Error(), long) || len(err.Error()) > ibmErrorSnippetLen+100 {
-		t.Fatalf("error should quote at most ~%d bytes, got %d: %v", ibmErrorSnippetLen, len(err.Error()), err)
+	if strings.Contains(err.Error(), long) || len(err.Error()) > errorBodyPreviewLen+100 {
+		t.Fatalf("error should quote at most ~%d bytes, got %d: %v", errorBodyPreviewLen, len(err.Error()), err)
 	}
 }
 
@@ -637,24 +637,6 @@ func TestIBMSpecNewRejectsInvalidURL(t *testing.T) {
 		_, err := ibmSpec.New(map[string]string{"apiKey": "k", "url": bad}, nil)
 		if err == nil {
 			t.Fatalf("expected error for url %q", bad)
-		}
-	}
-}
-
-func TestIBMIsAudioContentType(t *testing.T) {
-	cases := map[string]bool{
-		"":                                true,
-		"audio/mp3":                       true,
-		"audio/mpeg":                      true,
-		"audio/ogg;codecs=opus":           true,
-		"application/octet-stream":        true,
-		"application/json":                false,
-		"application/json; charset=utf-8": false,
-		"text/html":                       false,
-	}
-	for ct, want := range cases {
-		if got := isIBMAudioContentType(ct); got != want {
-			t.Fatalf("isIBMAudioContentType(%q) = %v, want %v", ct, got, want)
 		}
 	}
 }

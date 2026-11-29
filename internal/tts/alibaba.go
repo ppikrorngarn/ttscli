@@ -49,7 +49,6 @@ const (
 	alibabaSignatureVersion   = "1.0"
 	alibabaTimestampLayout    = "2006-01-02T15:04:05Z"
 	alibabaTokenExpiryPadding = 60 * time.Second
-	alibabaErrorBodyPreview   = 200
 	// alibabaMaxTextChars is the gateway's documented per-request limit:
 	// "单次请求的文本不超过 300 个字符，超过的字符会被截断" (text over 300
 	// characters is silently truncated). We reject it instead of returning
@@ -185,10 +184,6 @@ type alibabaMetaError struct {
 // back to the Mainland China host pattern and API version. A nil httpClient
 // selects a default client with a 30 second timeout.
 func NewAlibabaClient(accessKeyID, accessKeySecret, appKey, region string, httpClient *http.Client) *AlibabaClient {
-	client := httpClient
-	if client == nil {
-		client = &http.Client{Timeout: defaultHTTPTimeout}
-	}
 	endpoints, ok := alibabaRegions[region]
 	if !ok {
 		endpoints = alibabaRegion{
@@ -205,7 +200,7 @@ func NewAlibabaClient(accessKeyID, accessKeySecret, appKey, region string, httpC
 		accessKeyID:     accessKeyID,
 		accessKeySecret: accessKeySecret,
 		appKey:          appKey,
-		httpClient:      client,
+		httpClient:      defaultClient(httpClient),
 		now:             time.Now,
 		nonce:           alibabaRandomNonce,
 	}
@@ -256,7 +251,7 @@ func (c *AlibabaClient) SynthesizeRequest(ctx context.Context, req SynthRequest)
 		return nil, fmt.Errorf("marshal request: %w", err)
 	}
 
-	reqURL, err := alibabaJoinURL(c.gatewayBaseURL, alibabaTTSPath, "")
+	reqURL, err := joinURL(c.gatewayBaseURL, alibabaTTSPath, "")
 	if err != nil {
 		return nil, fmt.Errorf("build request url: %w", err)
 	}
@@ -267,26 +262,20 @@ func (c *AlibabaClient) SynthesizeRequest(ctx context.Context, req SynthRequest)
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("X-NLS-Token", token)
 
-	resp, err := c.httpClient.Do(httpReq)
+	body, header, status, err := doRequest(c.httpClient, httpReq)
 	if err != nil {
-		return nil, fmt.Errorf("http call: %w", err)
-	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, fmt.Errorf("read response: %w", err)
+		return nil, err
 	}
 
-	mediaType := alibabaMediaType(resp.Header.Get("Content-Type"))
-	if mediaType == "application/json" {
-		return nil, alibabaFormatGatewayError(resp.StatusCode, body)
+	contentType := header.Get("Content-Type")
+	if alibabaMediaType(contentType) == "application/json" {
+		return nil, alibabaFormatGatewayError(status, body)
 	}
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return nil, alibabaFormatGatewayError(resp.StatusCode, body)
+	if status < 200 || status > 299 {
+		return nil, alibabaFormatGatewayError(status, body)
 	}
-	if !strings.HasPrefix(mediaType, "audio/") && mediaType != "application/octet-stream" {
-		return nil, fmt.Errorf("unexpected content type %q from tts gateway: %s", resp.Header.Get("Content-Type"), alibabaPreview(body))
+	if !isAudioContentType(contentType) {
+		return nil, fmt.Errorf("unexpected content type %q from tts gateway: %s", contentType, previewBody(body))
 	}
 	if len(body) == 0 {
 		return nil, fmt.Errorf("empty audio response from tts gateway")
@@ -346,7 +335,7 @@ func (c *AlibabaClient) createToken(ctx context.Context) (string, time.Time, err
 	signature := alibabaSign(c.accessKeySecret, alibabaStringToSign(http.MethodGet, canonical))
 	query := canonical + "&Signature=" + alibabaPercentEncode(signature)
 
-	reqURL, err := alibabaJoinURL(c.metaBaseURL, "/", query)
+	reqURL, err := joinURL(c.metaBaseURL, "/", query)
 	if err != nil {
 		return "", time.Time{}, fmt.Errorf("build token url: %w", err)
 	}
@@ -379,7 +368,7 @@ func (c *AlibabaClient) createToken(ctx context.Context) (string, time.Time, err
 		return "", time.Time{}, fmt.Errorf("create token: unmarshal response: %w", err)
 	}
 	if parsed.Token.ID == "" {
-		return "", time.Time{}, fmt.Errorf("create token: empty Token.Id in response: %s", alibabaPreview(body))
+		return "", time.Time{}, fmt.Errorf("create token: empty Token.Id in response: %s", previewBody(body))
 	}
 	return parsed.Token.ID, time.Unix(parsed.Token.ExpireTime, 0), nil
 }
@@ -446,15 +435,6 @@ func alibabaRandomNonce() string {
 	return hex.EncodeToString(buf)
 }
 
-func alibabaJoinURL(base, path, rawQuery string) (string, error) {
-	u, err := url.Parse(base)
-	if err != nil {
-		return "", err
-	}
-	ref := &url.URL{Path: path, RawQuery: rawQuery}
-	return u.ResolveReference(ref).String(), nil
-}
-
 func alibabaMediaType(contentType string) string {
 	mediaType, _, err := mime.ParseMediaType(contentType)
 	if err != nil {
@@ -501,13 +481,6 @@ func alibabaFormatMetaError(statusCode int, body []byte) error {
 		message += " (RequestId " + parsed.RequestID + ")"
 	}
 	return fmt.Errorf("tts request failed with status %d: %s", statusCode, message)
-}
-
-func alibabaPreview(body []byte) string {
-	if len(body) > alibabaErrorBodyPreview {
-		return string(body[:alibabaErrorBodyPreview]) + "..."
-	}
-	return string(body)
 }
 
 // alibabaVoice is one row of the static voice table.

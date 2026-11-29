@@ -21,8 +21,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
-	"mime"
 	"net/http"
 	"net/url"
 	"sort"
@@ -37,8 +35,6 @@ const (
 	ibmBasicAuthUser = "apikey"
 	// ibmAcceptMP3 is the Accept value that makes the service return MP3.
 	ibmAcceptMP3 = "audio/mp3"
-	// ibmErrorSnippetLen bounds how much of an unexpected 2xx body is quoted.
-	ibmErrorSnippetLen = 200
 )
 
 var ibmSpec = Spec{
@@ -105,14 +101,10 @@ type ibmListVoicesResponse struct {
 // instance at serviceURL, authenticated with an IBM Cloud API key.
 // A nil httpClient selects a default client with a 30 second timeout.
 func NewIBMClient(apiKey, serviceURL string, httpClient *http.Client) *IBMClient {
-	client := httpClient
-	if client == nil {
-		client = &http.Client{Timeout: defaultHTTPTimeout}
-	}
 	return &IBMClient{
 		baseURL:    strings.TrimRight(strings.TrimSpace(serviceURL), "/"),
 		apiKey:     apiKey,
-		httpClient: client,
+		httpClient: defaultClient(httpClient),
 	}
 }
 
@@ -169,8 +161,8 @@ func (c *IBMClient) SynthesizeRequest(ctx context.Context, req SynthRequest) ([]
 	if len(body) == 0 {
 		return nil, fmt.Errorf("empty audio in response")
 	}
-	if !isIBMAudioContentType(contentType) {
-		return nil, fmt.Errorf("unexpected non-audio response (Content-Type %q): %s", contentType, ibmBodySnippet(body))
+	if !isAudioContentType(contentType) {
+		return nil, fmt.Errorf("unexpected non-audio response (Content-Type %q): %s", contentType, previewBody(body))
 	}
 	return body, nil
 }
@@ -259,20 +251,14 @@ func (c *IBMClient) buildRequestURL(path string, params url.Values) (string, err
 // returns the body and Content-Type on 2xx, or a formatted API error.
 func (c *IBMClient) do(req *http.Request) ([]byte, string, error) {
 	req.SetBasicAuth(ibmBasicAuthUser, c.apiKey)
-	resp, err := c.httpClient.Do(req)
+	body, header, status, err := doRequest(c.httpClient, req)
 	if err != nil {
-		return nil, "", fmt.Errorf("http call: %w", err)
+		return nil, "", err
 	}
-	defer resp.Body.Close()
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, "", fmt.Errorf("read response: %w", err)
+	if status < 200 || status > 299 {
+		return nil, "", formatIBMAPIError(status, body)
 	}
-	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return nil, "", formatIBMAPIError(resp.StatusCode, body)
-	}
-	return body, resp.Header.Get("Content-Type"), nil
+	return body, header.Get("Content-Type"), nil
 }
 
 // formatIBMAPIError formats an IBM error body {"code":N,"error":"...",
@@ -303,25 +289,4 @@ func validateIBMServiceURL(raw string) error {
 		return fmt.Errorf("ibm: service url %q must start with https:// (or http://) and include a host", raw)
 	}
 	return nil
-}
-
-// isIBMAudioContentType accepts audio/* and application/octet-stream, and an
-// absent header. Anything else (JSON, HTML, text) is treated as a non-audio
-// response so the caller does not save garbage as an MP3.
-func isIBMAudioContentType(contentType string) bool {
-	if strings.TrimSpace(contentType) == "" {
-		return true
-	}
-	mediaType, _, err := mime.ParseMediaType(contentType)
-	if err != nil {
-		mediaType = strings.ToLower(strings.TrimSpace(strings.Split(contentType, ";")[0]))
-	}
-	return strings.HasPrefix(mediaType, "audio/") || mediaType == "application/octet-stream"
-}
-
-func ibmBodySnippet(body []byte) string {
-	if len(body) > ibmErrorSnippetLen {
-		body = body[:ibmErrorSnippetLen]
-	}
-	return strings.TrimSpace(string(body))
 }
