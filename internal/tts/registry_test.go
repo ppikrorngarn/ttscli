@@ -147,7 +147,7 @@ func TestValidateName(t *testing.T) {
 }
 
 func TestNewProviderGCP(t *testing.T) {
-	p, err := NewProvider("gcp", map[string]interface{}{"apiKey": " my-api-key "})
+	p, err := NewProvider("gcp", map[string]string{"apiKey": " my-api-key "})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -164,7 +164,7 @@ func TestNewProviderGCP(t *testing.T) {
 }
 
 func TestNewProviderMissingCredential(t *testing.T) {
-	for name, creds := range map[string]map[string]interface{}{
+	for name, creds := range map[string]map[string]string{
 		"nil map":   nil,
 		"empty":     {},
 		"blank":     {"apiKey": "   "},
@@ -174,13 +174,6 @@ func TestNewProviderMissingCredential(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), `missing credential "apiKey"`) || !strings.Contains(err.Error(), "Google Cloud Console") {
 			t.Errorf("%s: expected missing credential error with help, got: %v", name, err)
 		}
-	}
-}
-
-func TestNewProviderNonStringCredential(t *testing.T) {
-	_, err := NewProvider("gcp", map[string]interface{}{"apiKey": 123})
-	if err == nil || !strings.Contains(err.Error(), `credential "apiKey" must be a string`) {
-		t.Fatalf("expected type error, got: %v", err)
 	}
 }
 
@@ -201,7 +194,7 @@ func TestNewProviderPlannedAndUnknown(t *testing.T) {
 func TestNewProviderSecondProviderThroughRegistry(t *testing.T) {
 	defer registerForTest(fakeSpec)()
 
-	p, err := NewProvider("fake", map[string]interface{}{"token": "t", "region": "r", "extra": "ignored"})
+	p, err := NewProvider("fake", map[string]string{"token": "t", "region": "r", "extra": "ignored"})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -214,7 +207,7 @@ func TestNewProviderSecondProviderThroughRegistry(t *testing.T) {
 		t.Fatalf("creds = %v, want %v (undeclared keys must be dropped)", fp.creds, want)
 	}
 
-	_, err = NewProvider("fake", map[string]interface{}{"token": "t"})
+	_, err = NewProvider("fake", map[string]string{"token": "t"})
 	if err == nil || !strings.Contains(err.Error(), `missing credential "region"`) || !strings.Contains(err.Error(), "Pick a region") {
 		t.Fatalf("expected region error with help, got: %v", err)
 	}
@@ -233,7 +226,7 @@ func TestNewProviderConstructorError(t *testing.T) {
 }
 
 func TestResolveCredentialsNoFieldsDeclared(t *testing.T) {
-	got, err := ResolveCredentials(Spec{Name: "none"}, map[string]interface{}{"anything": "x"})
+	got, err := ResolveCredentials(Spec{Name: "none"}, map[string]string{"anything": "x"})
 	if err != nil || len(got) != 0 {
 		t.Fatalf("expected empty map and nil error, got %v, %v", got, err)
 	}

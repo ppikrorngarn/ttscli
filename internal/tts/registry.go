@@ -110,7 +110,7 @@ func ValidateName(name string) error {
 // NewProvider builds the provider named by providerName from the raw
 // credentials map stored in a profile. Every CredentialField declared by the
 // provider must be present as a non-empty string.
-func NewProvider(providerName string, creds map[string]interface{}) (Provider, error) {
+func NewProvider(providerName string, creds map[string]string) (Provider, error) {
 	if err := ValidateName(providerName); err != nil {
 		return nil, err
 	}
@@ -123,20 +123,12 @@ func NewProvider(providerName string, creds map[string]interface{}) (Provider, e
 	return spec.New(resolved, nil)
 }
 
-// ResolveCredentials checks the raw credentials map against spec.Credentials
+// ResolveCredentials checks the credentials map against spec.Credentials
 // and returns a string map with exactly the declared fields.
-func ResolveCredentials(spec Spec, creds map[string]interface{}) (map[string]string, error) {
+func ResolveCredentials(spec Spec, creds map[string]string) (map[string]string, error) {
 	resolved := make(map[string]string, len(spec.Credentials))
 	for _, field := range spec.Credentials {
-		raw, ok := creds[field.Key]
-		if !ok {
-			return nil, missingCredential(spec, field)
-		}
-		value, ok := raw.(string)
-		if !ok {
-			return nil, fmt.Errorf("%s profile credential %q must be a string", spec.Name, field.Key)
-		}
-		value = strings.TrimSpace(value)
+		value := strings.TrimSpace(creds[field.Key])
 		if value == "" {
 			return nil, missingCredential(spec, field)
 		}
