@@ -96,6 +96,41 @@ func TestRunSetupCommandProviderDefaultsToGCPOnEnter(t *testing.T) {
 	}
 }
 
+func TestRunSetupCommandProviderDefaultsToMarkedDefaultNotGCP(t *testing.T) {
+	reset := stubAppDeps()
+	defer reset()
+	stubFakeProvider()
+	// The registry (not the app) decides the default; here it is the fake
+	// provider, proving setup no longer hardcodes gcp.
+	defaultProviderName = func() string { return "fake" }
+
+	loadConfig = func() (config.Config, error) {
+		return config.Config{Profiles: map[string]config.Profile{}}, nil
+	}
+	var builtFrom config.Profile
+	newProvider = func(profile config.Profile) (tts.Provider, error) {
+		builtFrom = profile
+		return fakeSpec.New(nil, nil)
+	}
+	readPassword = func() ([]byte, error) { return []byte("tok-1234"), nil }
+	// provider (enter = fake), region, default lang (enter), default voice (enter), no sound check
+	setupInput = strings.NewReader("\neastus\n\n\nn\n")
+
+	var stdout bytes.Buffer
+	if err := runSetupCommand(&stdout, &bytes.Buffer{}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !strings.Contains(stdout.String(), "Provider [fake]:") {
+		t.Errorf("expected fake as the offered default, got: %s", stdout.String())
+	}
+	if !strings.Contains(stdout.String(), "Created profile: fake:default") {
+		t.Errorf("expected fake profile, got: %s", stdout.String())
+	}
+	if builtFrom.Provider != "fake" {
+		t.Errorf("expected fake provider built, got %q", builtFrom.Provider)
+	}
+}
+
 func TestRunSetupCommandRejectsUnknownProvider(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
@@ -244,6 +279,32 @@ func TestRunProfileGetSecondProviderMasksOnlySecrets(t *testing.T) {
 	}
 	if strings.Contains(out, "tok-1234") {
 		t.Error("secret leaked into profile get output")
+	}
+}
+
+func TestRunProfileListExampleUsesDefaultProviderSpec(t *testing.T) {
+	reset := stubAppDeps()
+	defer reset()
+	stubFakeProvider()
+	defaultProviderName = func() string { return "fake" }
+
+	loadConfig = func() (config.Config, error) {
+		return config.Config{Profiles: map[string]config.Profile{}}, nil
+	}
+
+	var stdout bytes.Buffer
+	if err := runProfileList(&stdout); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	out := stdout.String()
+	// The example is built from the default provider's declared credentials,
+	// not a hardcoded gcp/apiKey literal.
+	want := "ttscli profile create --provider fake --name default --credential token=VALUE --credential region=VALUE"
+	if !strings.Contains(out, want) {
+		t.Errorf("expected spec-driven example %q, got: %s", want, out)
+	}
+	if strings.Contains(out, "--provider gcp") {
+		t.Errorf("example must not hardcode gcp, got: %s", out)
 	}
 }
 

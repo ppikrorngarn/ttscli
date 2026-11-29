@@ -23,6 +23,7 @@ var gcpSpec = Spec{
 	Credentials: []CredentialField{
 		{
 			Key:    "apiKey",
+			Label:  "API Key",
 			Prompt: "Enter your Google Cloud API key: ",
 			Help:   "Create one in Google Cloud Console under APIs & Services > Credentials and restrict it to the Cloud Text-to-Speech API",
 			Secret: true,
@@ -30,6 +31,7 @@ var gcpSpec = Spec{
 	},
 	DefaultLang:  "en-US",
 	DefaultVoice: "en-US-Neural2-F",
+	Default:      true,
 	New: func(creds map[string]string, httpClient *http.Client) (Provider, error) {
 		return NewGCPClient(creds["apiKey"], httpClient), nil
 	},
