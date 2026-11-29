@@ -308,6 +308,13 @@ Every credential the chosen provider declares must be supplied. Passing the same
 
 `setup` and `profile create` share one creation path: credentials are validated against the provider, a requested default voice must exist for the validation language (the profile's default language, or the provider's default language for `profile create`), and the first profile created becomes the active one. To use a voice for a different language, create the profile first and then set both with `ttscli profile set <provider:name> --lang <code> --voice <name>`.
 
+To keep secrets out of shell history and the process list, any declared credential not given by flag is read from the environment variable `TTSCLI_CRED_<KEY>`, where `<KEY>` is the credential key in upper snake case: `apiKey` → `TTSCLI_CRED_API_KEY`, `secretAccessKey` → `TTSCLI_CRED_SECRET_ACCESS_KEY`, `subscriptionKey` → `TTSCLI_CRED_SUBSCRIPTION_KEY`, and so on. Flags win over the environment; blank environment values are treated as missing.
+
+```bash
+# Secret comes from the environment, never from the command line
+TTSCLI_CRED_SECRET_ACCESS_KEY=SECRET ttscli profile create --provider aws --name work -c accessKeyId=AKIA... -c region=us-east-1
+```
+
 #### Provider credentials
 
 | Provider | `--provider` | Credentials (`--credential key=value`) | Default language / voice |

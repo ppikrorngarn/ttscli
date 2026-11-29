@@ -353,11 +353,91 @@ func TestRunProfileCreateRejectsWhitespaceOnlyName(t *testing.T) {
 func TestRunProfileCreateMissingAPIKey(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
+	lookupEnv = func(string) string { return "" }
 
 	cfg := cli.Config{Provider: "gcp", ProfileName: "work"}
 	err := runProfileCreate(cfg, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "--api-key is required") {
 		t.Fatalf("expected api-key required error, got: %v", err)
+	}
+}
+
+func TestRunProfileCreateAPIKeyFromEnv(t *testing.T) {
+	reset := stubAppDeps()
+	defer reset()
+	env := map[string]string{"TTSCLI_CRED_API_KEY": "key-env"}
+	lookupEnv = func(key string) string { return env[key] }
+
+	loadConfig = func() (config.Config, error) {
+		return config.Config{Profiles: map[string]config.Profile{}}, nil
+	}
+	var builtFrom config.Profile
+	newProvider = func(profile config.Profile) (tts.Provider, error) {
+		builtFrom = profile
+		return &fakeTTSClient{
+			listVoicesFn: func(context.Context, string) ([]tts.Voice, error) {
+				return []tts.Voice{{Name: "en-US-Neural2-F"}}, nil
+			},
+		}, nil
+	}
+
+	cfg := cli.Config{Provider: "gcp", ProfileName: "work"}
+	if err := runProfileCreate(cfg, &bytes.Buffer{}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if builtFrom.Credentials["apiKey"] != "key-env" {
+		t.Errorf("expected apiKey from environment, got %+v", builtFrom.Credentials)
+	}
+}
+
+func TestRunProfileCreateAPIKeyFlagWinsOverEnv(t *testing.T) {
+	reset := stubAppDeps()
+	defer reset()
+	env := map[string]string{"TTSCLI_CRED_API_KEY": "key-env"}
+	lookupEnv = func(key string) string { return env[key] }
+
+	loadConfig = func() (config.Config, error) {
+		return config.Config{Profiles: map[string]config.Profile{}}, nil
+	}
+	var builtFrom config.Profile
+	newProvider = func(profile config.Profile) (tts.Provider, error) {
+		builtFrom = profile
+		return &fakeTTSClient{
+			listVoicesFn: func(context.Context, string) ([]tts.Voice, error) {
+				return []tts.Voice{{Name: "en-US-Neural2-F"}}, nil
+			},
+		}, nil
+	}
+
+	cfg := cli.Config{Provider: "gcp", ProfileName: "work", APIKey: "key-flag"}
+	if err := runProfileCreate(cfg, &bytes.Buffer{}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if builtFrom.Credentials["apiKey"] != "key-flag" {
+		t.Errorf("expected --api-key to win over environment, got %+v", builtFrom.Credentials)
+	}
+}
+
+func TestCredentialEnvVar(t *testing.T) {
+	tests := []struct {
+		key  string
+		want string
+	}{
+		{"apiKey", "TTSCLI_CRED_API_KEY"},
+		{"accessKeyId", "TTSCLI_CRED_ACCESS_KEY_ID"},
+		{"secretAccessKey", "TTSCLI_CRED_SECRET_ACCESS_KEY"},
+		{"accessKeySecret", "TTSCLI_CRED_ACCESS_KEY_SECRET"},
+		{"subscriptionKey", "TTSCLI_CRED_SUBSCRIPTION_KEY"},
+		{"appKey", "TTSCLI_CRED_APP_KEY"},
+		{"region", "TTSCLI_CRED_REGION"},
+		{"url", "TTSCLI_CRED_URL"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.key, func(t *testing.T) {
+			if got := credentialEnvVar(tt.key); got != tt.want {
+				t.Errorf("credentialEnvVar(%q) = %q, want %q", tt.key, got, tt.want)
+			}
+		})
 	}
 }
 

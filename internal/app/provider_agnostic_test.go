@@ -201,11 +201,86 @@ func TestRunProfileCreateMissingDeclaredCredential(t *testing.T) {
 	reset := stubAppDeps()
 	defer reset()
 	stubFakeProvider()
+	lookupEnv = func(string) string { return "" }
 
 	cfg := cli.Config{Provider: "fake", ProfileName: "work", Credentials: map[string]string{"token": "tok-1234"}}
 	err := runProfileCreate(cfg, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "--credential region=VALUE is required") || !strings.Contains(err.Error(), "Pick a region") {
 		t.Fatalf("expected missing region error with help, got: %v", err)
+	}
+}
+
+func TestRunProfileCreateCredentialsFromEnv(t *testing.T) {
+	reset := stubAppDeps()
+	defer reset()
+	stubFakeProvider()
+	env := map[string]string{"TTSCLI_CRED_TOKEN": "tok-env", "TTSCLI_CRED_REGION": "eastus"}
+	lookupEnv = func(key string) string { return env[key] }
+
+	var saved config.Config
+	loadConfig = func() (config.Config, error) {
+		return config.Config{Profiles: map[string]config.Profile{}}, nil
+	}
+	saveConfig = func(cfg config.Config) error { saved = cfg; return nil }
+	var builtFrom config.Profile
+	newProvider = func(profile config.Profile) (tts.Provider, error) {
+		builtFrom = profile
+		return fakeSpec.New(nil, nil)
+	}
+
+	var stdout bytes.Buffer
+	cfg := cli.Config{Provider: "fake", ProfileName: "work"}
+	if err := runProfileCreate(cfg, &stdout); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if builtFrom.Credentials["token"] != "tok-env" || builtFrom.Credentials["region"] != "eastus" {
+		t.Errorf("expected credentials from environment, got %+v", builtFrom.Credentials)
+	}
+	stored := saved.Profiles["fake:work"]
+	if stored.Credentials["token"] != "tok-env" || stored.Credentials["region"] != "eastus" {
+		t.Errorf("stored profile unexpected: %+v", stored)
+	}
+}
+
+func TestRunProfileCreateFlagsWinOverEnv(t *testing.T) {
+	reset := stubAppDeps()
+	defer reset()
+	stubFakeProvider()
+	env := map[string]string{"TTSCLI_CRED_TOKEN": "tok-env", "TTSCLI_CRED_REGION": "westus"}
+	lookupEnv = func(key string) string { return env[key] }
+
+	loadConfig = func() (config.Config, error) {
+		return config.Config{Profiles: map[string]config.Profile{}}, nil
+	}
+	var builtFrom config.Profile
+	newProvider = func(profile config.Profile) (tts.Provider, error) {
+		builtFrom = profile
+		return fakeSpec.New(nil, nil)
+	}
+
+	cfg := cli.Config{Provider: "fake", ProfileName: "work", Credentials: map[string]string{"token": "tok-flag"}}
+	if err := runProfileCreate(cfg, &bytes.Buffer{}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if builtFrom.Credentials["token"] != "tok-flag" {
+		t.Errorf("expected flag to win over environment, got %+v", builtFrom.Credentials)
+	}
+	if builtFrom.Credentials["region"] != "westus" {
+		t.Errorf("expected region from environment, got %+v", builtFrom.Credentials)
+	}
+}
+
+func TestRunProfileCreateBlankEnvCredentialStillMissing(t *testing.T) {
+	reset := stubAppDeps()
+	defer reset()
+	stubFakeProvider()
+	env := map[string]string{"TTSCLI_CRED_TOKEN": "tok-env", "TTSCLI_CRED_REGION": "   "}
+	lookupEnv = func(key string) string { return env[key] }
+
+	cfg := cli.Config{Provider: "fake", ProfileName: "work"}
+	err := runProfileCreate(cfg, &bytes.Buffer{})
+	if err == nil || !strings.Contains(err.Error(), "--credential region=VALUE is required") {
+		t.Fatalf("expected missing region error for blank env value, got: %v", err)
 	}
 }
 
