@@ -82,25 +82,6 @@ func TestDefaultNameFallsBackToFirstSorted(t *testing.T) {
 	}
 }
 
-func TestPlannedIsCopy(t *testing.T) {
-	defer setPlannedForTest([]string{"zeta", "yota"})()
-	first := Planned()
-	first[0] = "mutated"
-	if Planned()[0] == "mutated" {
-		t.Fatal("Planned() must return a copy")
-	}
-	for _, name := range []string{"zeta", "yota"} {
-		if !IsPlanned(name) {
-			t.Errorf("expected %q to be planned", name)
-		}
-	}
-	for _, name := range Names() {
-		if IsPlanned(name) {
-			t.Errorf("implemented provider %q must not be planned", name)
-		}
-	}
-}
-
 func TestNamesListsEveryImplementedProvider(t *testing.T) {
 	want := []string{"alibaba", "aws", "azure", "gcp", "ibm"}
 	got := Names()
@@ -155,13 +136,8 @@ func TestValidateName(t *testing.T) {
 	if err := ValidateName("gcp"); err != nil {
 		t.Fatalf("gcp should validate, got %v", err)
 	}
-	defer setPlannedForTest([]string{"zeta"})()
 	available := strings.Join(Names(), ", ")
-	err := ValidateName("zeta")
-	if err == nil || !strings.Contains(err.Error(), "not yet implemented") || !strings.Contains(err.Error(), "Available today: "+available) {
-		t.Fatalf("unexpected planned error: %v", err)
-	}
-	err = ValidateName("openai")
+	err := ValidateName("openai")
 	if err == nil || !strings.Contains(err.Error(), "unsupported provider") || !strings.Contains(err.Error(), "Supported providers: "+available) {
 		t.Fatalf("unexpected unknown error: %v", err)
 	}
@@ -198,14 +174,7 @@ func TestNewProviderMissingCredential(t *testing.T) {
 	}
 }
 
-func TestNewProviderPlannedAndUnknown(t *testing.T) {
-	defer setPlannedForTest([]string{"zeta", "yota"})()
-	for _, name := range []string{"zeta", "yota"} {
-		_, err := NewProvider(name, nil)
-		if err == nil || !strings.Contains(err.Error(), "not yet implemented") {
-			t.Errorf("provider %q: expected not implemented error, got: %v", name, err)
-		}
-	}
+func TestNewProviderUnknown(t *testing.T) {
 	_, err := NewProvider("openai", nil)
 	if err == nil || !strings.Contains(err.Error(), "unsupported provider") {
 		t.Fatalf("expected unsupported provider error, got: %v", err)

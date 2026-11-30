@@ -227,8 +227,8 @@ func TestLoadConfigAssumesCurrentSchemaVersionWhenMissing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if cfg.SchemaVersion != CurrentSchemaVersion {
-		t.Errorf("expected schemaVersion to default to %d, got %d", CurrentSchemaVersion, cfg.SchemaVersion)
+	if cfg.SchemaVersion != currentSchemaVersion {
+		t.Errorf("expected schemaVersion to default to %d, got %d", currentSchemaVersion, cfg.SchemaVersion)
 	}
 }
 
@@ -483,8 +483,8 @@ func TestSaveConfigSuccess(t *testing.T) {
 	if parsed.ActiveProvider != "gcp" {
 		t.Errorf("unexpected active provider in saved data: %q", parsed.ActiveProvider)
 	}
-	if parsed.SchemaVersion != CurrentSchemaVersion {
-		t.Errorf("expected schemaVersion %d in saved data, got %d", CurrentSchemaVersion, parsed.SchemaVersion)
+	if parsed.SchemaVersion != currentSchemaVersion {
+		t.Errorf("expected schemaVersion %d in saved data, got %d", currentSchemaVersion, parsed.SchemaVersion)
 	}
 	if dirPerm != 0o700 {
 		t.Errorf("expected config dir perm 0o700, got %o", dirPerm)

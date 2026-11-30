@@ -7,14 +7,6 @@ func registerForTest(spec Spec) func() {
 	return func() { delete(registry, spec.Name) }
 }
 
-// setPlannedForTest replaces the planned-provider list for the duration of a
-// test and returns a function that restores it.
-func setPlannedForTest(names []string) func() {
-	saved := plannedProviders
-	plannedProviders = names
-	return func() { plannedProviders = saved }
-}
-
 // clearDefaultsForTest unmarks every provider's Default flag for the duration
 // of a test and returns a function that restores the previous flags.
 func clearDefaultsForTest() func() {

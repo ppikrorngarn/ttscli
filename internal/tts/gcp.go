@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	GoogleTTSBaseURL  = "https://texttospeech.googleapis.com"
+	googleTTSBaseURL  = "https://texttospeech.googleapis.com"
 	apiPathSynthesize = "/v1/text:synthesize"
 	apiPathVoices     = "/v1/voices"
 )
@@ -37,6 +37,8 @@ var gcpSpec = Spec{
 	},
 }
 
+// GCPClient talks to the Google Cloud Text-to-Speech REST API with an API key
+// (X-Goog-Api-Key header).
 type GCPClient struct {
 	baseURL    string
 	apiKey     string
@@ -79,16 +81,18 @@ type gcpListVoicesResponse struct {
 // A nil httpClient selects a default client with a 30 second timeout.
 func NewGCPClient(apiKey string, httpClient *http.Client) *GCPClient {
 	return &GCPClient{
-		baseURL:    GoogleTTSBaseURL,
+		baseURL:    googleTTSBaseURL,
 		apiKey:     apiKey,
 		httpClient: defaultClient(httpClient),
 	}
 }
 
+// Name returns the provider's registry name.
 func (c *GCPClient) Name() string {
 	return "gcp"
 }
 
+// Synthesize implements Provider and returns MP3 audio for req.
 func (c *GCPClient) Synthesize(ctx context.Context, req SynthRequest) ([]byte, error) {
 	var reqBody gcpSynthesizeRequest
 	reqBody.Input.Text = req.Text
@@ -132,6 +136,8 @@ func (c *GCPClient) Synthesize(ctx context.Context, req SynthRequest) ([]byte, e
 	return audioBytes, nil
 }
 
+// ListVoices implements Provider and returns the voices for langCode, or every
+// voice when langCode is empty.
 func (c *GCPClient) ListVoices(ctx context.Context, langCode string) ([]Voice, error) {
 	extraParams := url.Values{}
 	if langCode != "" {

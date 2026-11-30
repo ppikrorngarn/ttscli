@@ -24,9 +24,9 @@ import (
 )
 
 const (
-	// AzureTTSHostTemplate is the regional text-to-speech host. %s is the
+	// azureTTSHostTemplate is the regional text-to-speech host. %s is the
 	// Azure region of the Speech resource, for example "eastus".
-	AzureTTSHostTemplate = "https://%s.tts.speech.microsoft.com"
+	azureTTSHostTemplate = "https://%s.tts.speech.microsoft.com"
 
 	azurePathSynthesize  = "/cognitiveservices/v1"
 	azurePathVoices      = "/cognitiveservices/voices/list"
@@ -67,7 +67,7 @@ var azureSpec = Spec{
 // resource key (Ocp-Apim-Subscription-Key header).
 type AzureClient struct {
 	// baseURL is the scheme and host every request is built on. It defaults to
-	// AzureTTSHostTemplate filled with the region; tests point it at an
+	// azureTTSHostTemplate filled with the region; tests point it at an
 	// httptest server.
 	baseURL         string
 	subscriptionKey string
@@ -90,17 +90,19 @@ type azureVoice struct {
 // timeout.
 func NewAzureClient(subscriptionKey, region string, httpClient *http.Client) *AzureClient {
 	return &AzureClient{
-		baseURL:         fmt.Sprintf(AzureTTSHostTemplate, region),
+		baseURL:         fmt.Sprintf(azureTTSHostTemplate, region),
 		subscriptionKey: subscriptionKey,
 		region:          region,
 		httpClient:      defaultClient(httpClient),
 	}
 }
 
+// Name returns the provider's registry name.
 func (c *AzureClient) Name() string {
 	return azureSpec.Name
 }
 
+// Synthesize implements Provider and returns MP3 audio for req.
 func (c *AzureClient) Synthesize(ctx context.Context, req SynthRequest) ([]byte, error) {
 	voice := req.VoiceName
 	if voice == "" {
@@ -142,6 +144,8 @@ func (c *AzureClient) Synthesize(ctx context.Context, req SynthRequest) ([]byte,
 	return body, nil
 }
 
+// ListVoices implements Provider and returns the voices for langCode, or every
+// voice when langCode is empty.
 func (c *AzureClient) ListVoices(ctx context.Context, langCode string) ([]Voice, error) {
 	reqURL, err := c.buildRequestURL(azurePathVoices)
 	if err != nil {

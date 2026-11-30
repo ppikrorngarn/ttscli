@@ -12,7 +12,7 @@ import (
 
 const (
 	appName               = "ttscli"
-	DefaultLanguage       = "en-US"
+	defaultLanguage       = "en-US"
 	helpTitle             = "ttscli - Multi-Provider Text-to-Speech CLI"
 	helpDescription       = "Convert text to speech using cloud TTS providers (Google Cloud, AWS, Azure, and more)."
 	helpUsageSpeak        = `  ttscli speak --text "Hello world"`
@@ -28,7 +28,7 @@ const (
 	helpExampleSpeakAlias = `  ttscli speak -t "Quick test" -l en-GB -v en-GB-Neural2-B`
 	helpExampleSaveAlias  = `  ttscli save -t "Save this" -o speech.mp3`
 	ModeSpeak             = "speak"
-	ModeSayAlias          = "say"
+	modeSayAlias          = "say"
 	ModeSave              = "save"
 	ModeVoices            = "voices"
 	ModeSetup             = "setup"
@@ -144,8 +144,10 @@ type UsageError struct {
 	Err error
 }
 
+// Error returns the underlying error message.
 func (e *UsageError) Error() string { return e.Err.Error() }
 
+// Unwrap returns the underlying error.
 func (e *UsageError) Unwrap() error { return e.Err }
 
 // usageErrorf formats a UsageError, mirroring fmt.Errorf.
@@ -178,6 +180,9 @@ func (c credentialFlag) Set(raw string) error {
 	return nil
 }
 
+// ParseArgs parses args (without the program name) into a Command. Requested
+// help is printed to stdout and returns flag.ErrHelp; invalid usage returns a
+// *UsageError.
 func ParseArgs(args []string, stdout, stderr io.Writer) (Command, error) {
 	if len(args) == 0 {
 		return Command{}, usageErrorf("no command provided. Run 'ttscli --help' for usage")
@@ -187,7 +192,7 @@ func ParseArgs(args []string, stdout, stderr io.Writer) (Command, error) {
 	case "--help", "-h", "help":
 		printHelp(stdout)
 		return Command{}, flag.ErrHelp
-	case ModeSpeak, ModeSayAlias:
+	case ModeSpeak, modeSayAlias:
 		return parseSpeakCommand(args[1:], stdout, stderr)
 	case ModeSave:
 		return parseSaveCommand(args[1:], stdout, stderr)
@@ -251,8 +256,8 @@ func parseFlags(fs *flag.FlagSet, args []string, stdout, stderr io.Writer) error
 }
 
 func addLangFlag(fs *flag.FlagSet, target *string, usage string) {
-	fs.StringVar(target, "lang", DefaultLanguage, usage)
-	fs.StringVar(target, "l", DefaultLanguage, "Language code (shorthand)")
+	fs.StringVar(target, "lang", defaultLanguage, usage)
+	fs.StringVar(target, "l", defaultLanguage, "Language code (shorthand)")
 }
 
 func addVoiceFlag(fs *flag.FlagSet, target *string, usage string) {

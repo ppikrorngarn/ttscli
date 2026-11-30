@@ -122,8 +122,8 @@ type awsDescribeVoicesResponse struct {
 	NextToken string     `json:"NextToken"`
 }
 
-// AWSEndpoint returns the regional Amazon Polly endpoint.
-func AWSEndpoint(region string) string {
+// awsEndpoint returns the regional Amazon Polly endpoint.
+func awsEndpoint(region string) string {
 	return fmt.Sprintf("https://polly.%s.amazonaws.com", region)
 }
 
@@ -132,7 +132,7 @@ func AWSEndpoint(region string) string {
 // timeout.
 func NewAWSClient(accessKeyID, secretAccessKey, region string, httpClient *http.Client) *AWSClient {
 	return &AWSClient{
-		baseURL:         AWSEndpoint(region),
+		baseURL:         awsEndpoint(region),
 		accessKeyID:     accessKeyID,
 		secretAccessKey: secretAccessKey,
 		region:          region,
@@ -141,10 +141,12 @@ func NewAWSClient(accessKeyID, secretAccessKey, region string, httpClient *http.
 	}
 }
 
+// Name returns the provider's registry name.
 func (c *AWSClient) Name() string {
 	return "aws"
 }
 
+// Synthesize implements Provider and returns MP3 audio for req.
 func (c *AWSClient) Synthesize(ctx context.Context, req SynthRequest) ([]byte, error) {
 	// Polly's LanguageCode is a case-sensitive enum (en-US, not en-us).
 	languageCode := normalizeAWSLanguageCode(req.LanguageCode)
@@ -222,6 +224,8 @@ func (c *AWSClient) synthesize(ctx context.Context, text, languageCode, voiceID,
 	return body, nil
 }
 
+// ListVoices implements Provider and returns the voices for langCode, or every
+// voice when langCode is empty.
 func (c *AWSClient) ListVoices(ctx context.Context, langCode string) ([]Voice, error) {
 	langCode = normalizeAWSLanguageCode(langCode)
 

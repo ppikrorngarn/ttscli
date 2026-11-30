@@ -110,6 +110,7 @@ func NewIBMClient(apiKey, serviceURL string, httpClient *http.Client) *IBMClient
 	}
 }
 
+// Name returns the provider's registry name.
 func (c *IBMClient) Name() string {
 	return "ibm"
 }

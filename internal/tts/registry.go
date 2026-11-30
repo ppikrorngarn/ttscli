@@ -63,11 +63,6 @@ var registry = map[string]Spec{
 	ibmSpec.Name:     ibmSpec,
 }
 
-// plannedProviders are advertised but not implemented yet. They get a
-// friendlier error than an unknown name. Empty today: every announced
-// provider is implemented.
-var plannedProviders []string
-
 // Lookup returns the Spec registered under name.
 func Lookup(name string) (Spec, bool) {
 	spec, ok := registry[name]
@@ -100,34 +95,13 @@ func DefaultName() string {
 	return names[0]
 }
 
-// Planned returns the provider names that are announced but not implemented.
-func Planned() []string {
-	out := make([]string, len(plannedProviders))
-	copy(out, plannedProviders)
-	return out
-}
-
-// IsPlanned reports whether name is an announced, unimplemented provider.
-func IsPlanned(name string) bool {
-	for _, p := range plannedProviders {
-		if p == name {
-			return true
-		}
-	}
-	return false
-}
-
 // ValidateName returns nil when name is an implemented provider and a
 // user-facing error otherwise.
 func ValidateName(name string) error {
 	if _, ok := registry[name]; ok {
 		return nil
 	}
-	available := strings.Join(Names(), ", ")
-	if IsPlanned(name) {
-		return fmt.Errorf("provider %q is not yet implemented. Available today: %s", name, available)
-	}
-	return fmt.Errorf("unsupported provider %q. Supported providers: %s", name, available)
+	return fmt.Errorf("unsupported provider %q. Supported providers: %s", name, strings.Join(Names(), ", "))
 }
 
 // NewProvider builds the provider named by providerName from the raw

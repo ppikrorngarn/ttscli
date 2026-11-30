@@ -21,9 +21,9 @@ func TestMaskAPIKey(t *testing.T) {
 		{"AIzaSyABC123", "****C123"},
 	}
 	for _, tt := range tests {
-		got := maskAPIKey(tt.input)
+		got := maskSecret(tt.input)
 		if got != tt.want {
-			t.Errorf("maskAPIKey(%q) = %q, want %q", tt.input, got, tt.want)
+			t.Errorf("maskSecret(%q) = %q, want %q", tt.input, got, tt.want)
 		}
 	}
 }
