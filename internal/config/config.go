@@ -15,9 +15,11 @@ const (
 	configName           = "config.json"
 	tempConfigPattern    = "config-*.tmp"
 	dirPermission        = 0o700
-	CurrentSchemaVersion = 1
+	currentSchemaVersion = 1
 )
 
+// Profile stores one provider's credentials and default language/voice under
+// a "provider:name" key.
 type Profile struct {
 	Provider    string            `json:"provider"`
 	Name        string            `json:"name"`
@@ -25,6 +27,8 @@ type Profile struct {
 	Defaults    map[string]string `json:"defaults"`
 }
 
+// Config is the on-disk configuration: the schema version, the active
+// profile and every stored profile keyed by "provider:name".
 type Config struct {
 	SchemaVersion  int                `json:"schemaVersion"`
 	ActiveProvider string             `json:"activeProvider"`
@@ -52,6 +56,8 @@ var (
 	renameFile     = os.Rename
 )
 
+// Path returns the config file to use: config.json next to the executable
+// when it exists, otherwise the one in the user config directory.
 func Path() (string, error) {
 	localPath, err := localPath()
 	if err == nil {
@@ -94,6 +100,8 @@ func Exists() (bool, error) {
 	return fileExists(path)
 }
 
+// LoadConfig reads the config file returned by Path. A missing file yields an
+// empty Config; a schema version newer than this build is rejected.
 func LoadConfig() (Config, error) {
 	path, err := Path()
 	if err != nil {
@@ -112,10 +120,10 @@ func LoadConfig() (Config, error) {
 		return Config{}, fmt.Errorf("parse config file (%s): %w", path, err)
 	}
 	if cfg.SchemaVersion == 0 {
-		cfg.SchemaVersion = CurrentSchemaVersion
+		cfg.SchemaVersion = currentSchemaVersion
 	}
-	if cfg.SchemaVersion > CurrentSchemaVersion {
-		return Config{}, fmt.Errorf("config schema version %d is newer than supported (%d); please upgrade ttscli", cfg.SchemaVersion, CurrentSchemaVersion)
+	if cfg.SchemaVersion > currentSchemaVersion {
+		return Config{}, fmt.Errorf("config schema version %d is newer than supported (%d); please upgrade ttscli", cfg.SchemaVersion, currentSchemaVersion)
 	}
 	if cfg.Profiles == nil {
 		cfg.Profiles = make(map[string]Profile)
@@ -123,6 +131,9 @@ func LoadConfig() (Config, error) {
 	return cfg, nil
 }
 
+// SaveConfig writes cfg to the config file returned by Path, stamping the
+// current schema version. The write goes through an exclusive temp file and a
+// rename so a crash cannot leave a half-written config.
 func SaveConfig(cfg Config) error {
 	path, err := Path()
 	if err != nil {
@@ -132,7 +143,7 @@ func SaveConfig(cfg Config) error {
 		return fmt.Errorf("create config dir (%s): %w", filepath.Dir(path), err)
 	}
 
-	cfg.SchemaVersion = CurrentSchemaVersion
+	cfg.SchemaVersion = currentSchemaVersion
 	raw, err := json.MarshalIndent(cfg, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encode config file: %w", err)
@@ -160,6 +171,8 @@ func SaveConfig(cfg Config) error {
 	return nil
 }
 
+// GetProfile returns the profile stored under profileKey, validating the key
+// format first.
 func GetProfile(cfg Config, profileKey string) (Profile, error) {
 	if _, _, _, err := ParseProfileKey(profileKey); err != nil {
 		return Profile{}, err
@@ -264,6 +277,8 @@ func (c *Config) SetActive(key string) error {
 	return nil
 }
 
+// ParseProfileKey splits a "provider:name" key into its parts, rejecting keys
+// that are not exactly two non-empty colon-separated segments.
 func ParseProfileKey(raw string) (key, provider, name string, err error) {
 	parts := strings.Split(raw, ":")
 	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
@@ -272,6 +287,8 @@ func ParseProfileKey(raw string) (key, provider, name string, err error) {
 	return raw, parts[0], parts[1], nil
 }
 
+// BuildProfileKey trims provider and name and joins them into a
+// "provider:name" key, rejecting empty parts and parts containing ':'.
 func BuildProfileKey(provider, name string) (key, normalizedProvider, normalizedName string, err error) {
 	normalizedProvider = strings.TrimSpace(provider)
 	normalizedName = strings.TrimSpace(name)

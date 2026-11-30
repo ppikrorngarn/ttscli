@@ -180,18 +180,11 @@ type alibabaMetaError struct {
 }
 
 // NewAlibabaClient returns an Alibaba Cloud Intelligent Speech Interaction
-// provider. region selects the meta and gateway hosts; unknown regions fall
-// back to the Mainland China host pattern and API version. A nil httpClient
-// selects a default client with a 30 second timeout.
+// provider. region selects the meta and gateway hosts and must be one of the
+// supported regions; alibabaSpec.New rejects unknown regions before calling.
+// A nil httpClient selects a default client with a 30 second timeout.
 func NewAlibabaClient(accessKeyID, accessKeySecret, appKey, region string, httpClient *http.Client) *AlibabaClient {
-	endpoints, ok := alibabaRegions[region]
-	if !ok {
-		endpoints = alibabaRegion{
-			metaBaseURL:    fmt.Sprintf("https://nls-meta.%s.aliyuncs.com", region),
-			gatewayBaseURL: fmt.Sprintf("https://nls-gateway-%s.aliyuncs.com", region),
-			apiVersion:     alibabaRegions["cn-shanghai"].apiVersion,
-		}
-	}
+	endpoints := alibabaRegions[region]
 	return &AlibabaClient{
 		metaBaseURL:     endpoints.metaBaseURL,
 		gatewayBaseURL:  endpoints.gatewayBaseURL,
@@ -206,10 +199,12 @@ func NewAlibabaClient(accessKeyID, accessKeySecret, appKey, region string, httpC
 	}
 }
 
+// Name returns the provider's registry name.
 func (c *AlibabaClient) Name() string {
 	return "alibaba"
 }
 
+// Synthesize implements Provider and returns MP3 audio for req.
 func (c *AlibabaClient) Synthesize(ctx context.Context, req SynthRequest) ([]byte, error) {
 	voice := req.VoiceName
 	if voice == "" {

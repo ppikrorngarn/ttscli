@@ -83,7 +83,7 @@ func credentialLines(profile config.Profile) []credentialLine {
 		sort.Strings(keys)
 		lines := make([]credentialLine, 0, len(keys))
 		for _, k := range keys {
-			lines = append(lines, credentialLine{credentialLabel(k), maskAPIKey(credentialString(profile, k))})
+			lines = append(lines, credentialLine{credentialLabel(k), maskSecret(credentialString(profile, k))})
 		}
 		return lines
 	}
@@ -92,7 +92,7 @@ func credentialLines(profile config.Profile) []credentialLine {
 		value := credentialString(profile, field.Key)
 		switch {
 		case field.Secret:
-			value = maskAPIKey(value)
+			value = maskSecret(value)
 		case strings.TrimSpace(value) == "":
 			value = "(not set)"
 		}
@@ -106,8 +106,8 @@ func credentialString(profile config.Profile, key string) string {
 	return strings.TrimSpace(profile.Credentials[key])
 }
 
-// maskAPIKey hides all but the last four characters of the key for display.
-func maskAPIKey(raw string) string {
+// maskSecret hides all but the last four characters of the key for display.
+func maskSecret(raw string) string {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
 		return "(not set)"

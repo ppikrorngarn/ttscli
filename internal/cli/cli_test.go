@@ -79,7 +79,7 @@ func TestParseCLIArgsValidSpeak(t *testing.T) {
 	if cmd.Save.Out != "" {
 		t.Fatalf("expected empty save output for speak, got %q", cmd.Save.Out)
 	}
-	if cmd.Speech.Lang != DefaultLanguage || cmd.Speech.Voice != "" {
+	if cmd.Speech.Lang != defaultLanguage || cmd.Speech.Voice != "" {
 		t.Fatalf("unexpected defaults: lang=%q voice=%q", cmd.Speech.Lang, cmd.Speech.Voice)
 	}
 }
